@@ -15,6 +15,10 @@ export function render(container) {
       <p class="invite-code">${escapeHtml(state.household.invite_code)}</p>
       <button id="copy-btn" class="btn">複製邀請碼</button>
     </section>
+    <a class="card card-link" href="#/family">
+      <h2>👪 家人設定</h2>
+      <p class="muted">便當、飯量、喜好與忌口</p>
+    </a>
 
     <button id="logout-btn" class="btn">登出</button>`;
 

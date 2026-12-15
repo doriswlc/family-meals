@@ -7,6 +7,7 @@ const routes = {
   '/recipes':  () => import('./views/recipes.js'),
   '/plan':     () => import('./views/plan.js'),
   '/shopping': () => import('./views/shopping.js'),
+  '/family':   () => import('./views/family.js'),    // 🆕
 };
 const notFound       = () => import('./views/not-found.js');
 const loginView      = () => import('./views/login.js');          // 🆕

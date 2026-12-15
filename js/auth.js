@@ -15,14 +15,15 @@ export async function loadState() {
   state.me = null;
   if (!state.user) return;
 
-  // ① 不用寫 .eq('id', ...)，RLS 只會給我自己家那一筆
-  const { data: household, error } = await supabase
-    .from('households')
-    .select('id, name, invite_code')
+  // 明確查「我」的成員資格，再帶出家庭資料（不只依賴 households 的 RLS）
+  const { data: membership, error } = await supabase
+    .from('household_members')
+    .select('households(id, name, invite_code)')   // ← 透過外鍵把家庭一起帶出來
+    .eq('user_id', state.user.id)
     .maybeSingle();
   if (error) throw error;
-  state.household = household;
-  if (!household) return;
+  state.household = membership?.households ?? null;
+  if (!state.household) return;
 
   const { data: me, error: meError } = await supabase
     .from('family_people')
