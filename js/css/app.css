@@ -58,6 +58,7 @@ body {
 }
 .tab-bar a span { font-size: 0.75rem; }
 .tab-bar a.active { color: var(--c-primary); font-weight: 600; }
+
 /* ── Step 4：表單、按鈕 ── */
 .no-tabs .tab-bar { display: none; }
 .no-tabs .app-main { padding-bottom: calc(env(safe-area-inset-bottom) + 16px); }
