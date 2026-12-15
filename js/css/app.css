@@ -1,0 +1,60 @@
+:root {
+  --c-primary: #c2410c;
+  --c-bg: #faf7f2;
+  --c-card: #ffffff;
+  --c-text: #292524;
+  --c-muted: #78716c;
+  --c-border: #e7e5e4;
+  --tab-h: 64px;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "PingFang TC", "Noto Sans TC", sans-serif;
+  background: var(--c-bg);
+  color: var(--c-text);
+  font-size: 16px;   /* iPhone 的輸入框字小於 16px 時，點下去會自動放大畫面 */
+}
+
+.app-header {
+  position: sticky; top: 0; z-index: 10;
+  padding: calc(env(safe-area-inset-top) + 12px) 16px 12px;
+  background: var(--c-primary); color: #fff;
+}
+.app-header h1 { margin: 0; font-size: 1.15rem; }
+
+.app-main {
+  padding: 16px;
+  padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + 16px); /* 不被分頁列蓋住 */
+  max-width: 720px; margin: 0 auto;
+}
+
+.card {
+  background: var(--c-card);
+  border: 1px solid var(--c-border);
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 12px;
+}
+.card h2 { margin: 0 0 8px; font-size: 1rem; }
+
+.muted { color: var(--c-muted); }
+.error { color: #b91c1c; }
+
+.tab-bar {
+  position: fixed; left: 0; right: 0; bottom: 0;
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  height: calc(var(--tab-h) + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--c-card);
+  border-top: 1px solid var(--c-border);
+}
+.tab-bar a {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 2px; font-size: 1.25rem;
+  color: var(--c-muted); text-decoration: none;
+}
+.tab-bar a span { font-size: 0.75rem; }
+.tab-bar a.active { color: var(--c-primary); font-weight: 600; }
