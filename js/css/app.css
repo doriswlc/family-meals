@@ -58,3 +58,41 @@ body {
 }
 .tab-bar a span { font-size: 0.75rem; }
 .tab-bar a.active { color: var(--c-primary); font-weight: 600; }
+
+/* ── Step 4：表單、按鈕 ── */
+.no-tabs .tab-bar { display: none; }
+.no-tabs .app-main { padding-bottom: calc(env(safe-area-inset-bottom) + 16px); }
+
+.center { text-align: center; }
+
+.form { display: grid; gap: 12px; }
+.form label { display: grid; gap: 4px; font-size: 0.9rem; color: var(--c-muted); }
+.form label[hidden] { display: none; }   /* ← display: grid 會蓋掉 hidden 屬性，要補這行 */
+
+input {
+  font: inherit; font-size: 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--c-border); border-radius: 8px;
+  background: #fff; color: var(--c-text);
+}
+
+.btn {
+  font: inherit; padding: 10px 16px;
+  border: 1px solid var(--c-border); border-radius: 8px;
+  background: var(--c-card); color: var(--c-text);
+  cursor: pointer;
+}
+.btn.primary { background: var(--c-primary); border-color: var(--c-primary); color: #fff; }
+.btn:disabled { opacity: 0.5; }
+
+.choice {
+  display: flex !important; align-items: center; gap: 8px;
+  padding: 10px 12px; border: 1px solid var(--c-border); border-radius: 8px;
+  color: var(--c-text) !important;
+}
+
+.invite-code {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 1.5rem; letter-spacing: 0.15em;
+  text-align: center; margin: 8px 0;
+}
