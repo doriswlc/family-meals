@@ -54,17 +54,17 @@ export async function render(container, params) {
 
   const form = container.querySelector('#recipe-form');
   const list = form.querySelector('#ing-list');
-  // 🆕 有任何輸入就標記為「改過了」，並告訴 router 怎麼檢查
-  let dirty = false;
-  form.addEventListener('input', () => { dirty = true; });
-  setUnsavedCheck(() => dirty);
+  // 🔄 快照比對：現在的內容跟剛打開時不一樣，才算「改過」
+  const snapshot = () => JSON.stringify(readForm(form));
+  const original = snapshot();
+  let saved = false;
+  setUnsavedCheck(() => !saved && snapshot() !== original);
 
   // ② 監聽器掛在 form 上（不是 container），離開頁面時會跟著 form 一起消失
   form.addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-action]');
     if (!btn) return;
 
-    dirty = true;   // 🆕
     if (btn.dataset.action === 'add-ing') {
       list.insertAdjacentHTML('beforeend', ingRow({}));        // ③ 在清單最後面加一列
       list.lastElementChild.querySelector('input').focus();
@@ -75,21 +75,13 @@ export async function render(container, params) {
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const f = new FormData(form);
     const btn = e.submitter;
     btn.disabled = true;
 
     try {
-      const id = await saveRecipe({
-        id: recipe.id,
-        name: f.get('name'),
-        servings: Number(f.get('servings')),
-        steps: f.get('steps').trim() || null,
-        tags: parseTags(f.get('tags')),
-        ingredients: collectIngredients(f),
-      });
-      dirty = false;   // 🆕 已經存好了，不要再攔
-      location.hash = `#/recipes/${id}`;   // 存好後跳到詳情頁
+      const id = await saveRecipe({ id: recipe.id, ...readForm(form) });   // 🔄
+      saved = true;                                                        // 🔄 取代 dirty = false
+      location.hash = `#/recipes/${id}`;
     } catch (err) {
       form.querySelector('#msg').textContent = err.message;
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -109,6 +101,18 @@ function ingRow(ing) {
       </select>
       <button type="button" class="chip-x" data-action="remove-ing" aria-label="刪除這列">×</button>
     </div>`;
+}
+
+// 🆕 讀取整個表單 → 要存的資料（存檔、快照都用這個）
+function readForm(form) {
+  const f = new FormData(form);
+  return {
+    name: f.get('name').trim(),
+    servings: Number(f.get('servings')),
+    steps: f.get('steps').trim() || null,
+    tags: parseTags(f.get('tags')),
+    ingredients: collectIngredients(f),
+  };
 }
 
 // ④ 同名的欄位有很多個，用 getAll 一次全部拿出來，再依位置配對
