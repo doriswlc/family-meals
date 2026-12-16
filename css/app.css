@@ -58,7 +58,6 @@ body {
 }
 .tab-bar a span { font-size: 0.75rem; }
 .tab-bar a.active { color: var(--c-primary); font-weight: 600; }
-
 /* ── Step 4：表單、按鈕 ── */
 .no-tabs .tab-bar { display: none; }
 .no-tabs .app-main { padding-bottom: calc(env(safe-area-inset-bottom) + 16px); }
@@ -139,3 +138,7 @@ select {
 }
 
 .btn.danger { color: #b91c1c; border-color: #fecaca; margin-top: 16px; }
+/* ── Step 4c ── */
+.actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+.actions .btn.danger { margin-top: 0; }
+.badge.owner { background: #ffedd5; color: var(--c-primary); }

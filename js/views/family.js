@@ -2,6 +2,7 @@
 import { supabase } from '../supabase.js';
 import { state } from '../auth.js';
 import { setTitle, escapeHtml } from '../ui.js';
+import { setTitle, escapeHtml, refreshApp } from '../ui.js';   // 🔄 加 refreshApp
 
 const LEVELS = [
   { value: 'avoid',   label: '不吃' },     // 一定要避開
@@ -32,11 +33,20 @@ export async function render(container) {
 // ── 讀取並畫出整頁 ──
 async function refresh(container) {
   // ① 內嵌查詢：家人和他們的喜惡，一次查回來
-  const { data, error } = await supabase
-    .from('family_people')
-    .select('id, display_name, user_id, takes_bento, heating, portion, note, person_food_rules(food, level)')
-    .order('sort_order')
-    .order('display_name');
+  // 🔄 兩個查詢同時發出，等兩個都回來
+  const [peopleRes, membersRes] = await Promise.all([
+    supabase
+      .from('family_people')
+      .select('id, display_name, user_id, takes_bento, heating, portion, note, person_food_rules(food, level)')
+      .order('sort_order')
+      .order('display_name'),
+    supabase
+      .from('household_members')
+      .select('user_id, role'),
+  ]);
+  const error = peopleRes.error ?? membersRes.error;
+  const data = peopleRes.data;
+  const roleOf = new Map((membersRes.data ?? []).map(m => [m.user_id, m.role]));   // user_id → role
 
   if (error) {
     container.innerHTML = `<p class="error">${escapeHtml(error.message)}</p>`;
@@ -51,12 +61,14 @@ async function refresh(container) {
         <button class="btn primary">新增</button>
       </form>
     </section>
-    ${data.map(personCard).join('')}`;
+    ${data.map(p => personCard(p, roleOf)).join('')}`;
 }
 
-function personCard(p) {
-  const status = !p.user_id ? '尚未認領'
-               : p.user_id === state.user.id ? '我' : '已登入';
+function personCard(p, roleOf) {                                   // 🔄 多一個參數
+  const isMe = p.user_id === state.user.id;
+  const status = !p.user_id ? '尚未認領' : isMe ? '我' : '已登入';
+  const isOwner = roleOf.get(p.user_id) === 'owner';               // 🆕
+  const canManage = state.role === 'owner' && p.user_id && !isMe;  // 🆕 我是家長，而且對方是別的已登入家人
 
   const rules = LEVELS.map(lv => {
     const foods = p.person_food_rules.filter(r => r.level === lv.value);
@@ -77,6 +89,7 @@ function personCard(p) {
       <summary>
         <strong>${escapeHtml(p.display_name)}</strong>
         <span class="badge">${status}</span>
+        ${isOwner ? '<span class="badge owner">家長</span>' : ''}
         ${p.takes_bento ? '<span class="badge">帶便當</span>' : ''}
       </summary>
 
@@ -102,6 +115,13 @@ function personCard(p) {
       ${p.user_id ? '' : `
         <button type="button" class="btn danger"
           data-action="delete-person" data-id="${p.id}">刪除這位家人</button>`}
+      ${canManage ? `
+        <div class="actions">
+          <button type="button" class="btn" data-action="transfer-owner"
+            data-user="${p.user_id}" data-name="${escapeHtml(p.display_name)}">設為家長</button>
+          <button type="button" class="btn danger" data-action="remove-member"
+            data-user="${p.user_id}" data-name="${escapeHtml(p.display_name)}">移除帳號</button>
+        </div>` : ''}
     </details>`;
 }
 
@@ -168,6 +188,13 @@ async function onClick(e, container) {
   } else if (btn.dataset.action === 'delete-person') {
     if (!confirm('確定要刪除這位家人嗎？他的喜好與忌口也會一起刪除。')) return;
     result = await supabase.from('family_people').delete().eq('id', btn.dataset.id);
+  } else if (btn.dataset.action === 'remove-member') {
+    if (!confirm(`確定要移除「${btn.dataset.name}」的帳號嗎？\n他的喜好與忌口會保留，之後可以用邀請碼重新認領。`)) return;
+    result = await supabase.rpc('remove_member', { p_user_id: btn.dataset.user });
+  } else if (btn.dataset.action === 'transfer-owner') {
+    if (!confirm(`確定要把家長身分轉給「${btn.dataset.name}」嗎？轉移後你會變成一般成員。`)) return;
+    result = await supabase.rpc('transfer_ownership', { p_user_id: btn.dataset.user });
+    if (!result.error) { refreshApp(); return; }   // 我的 role 變了，要重新讀取整個 app 的狀態
   } else {
     return;
   }
