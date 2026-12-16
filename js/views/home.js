@@ -20,6 +20,10 @@ export function render(container) {
       <h2>👪 家人設定</h2>
       <p class="muted">便當、飯量、喜好與忌口</p>
     </a>
+    <a class="card card-link" href="#/courses">
+      <h2>🏷️ 食譜分類</h2>
+      <p class="muted">便當主菜、午晚餐、湯品…</p>
+    </a>
 
     <div class="actions">
       <button id="logout-btn" class="btn">登出</button>

@@ -2,25 +2,29 @@
 import { setUnsavedCheck } from '../unsaved.js';   // 🆕
 import { getRecipe, saveRecipe } from '../api/recipes.js';
 import { setTitle, escapeHtml } from '../ui.js';
-import { COURSES, INGREDIENT_CATEGORIES } from '../constants.js';   // 🆕
+import { INGREDIENT_CATEGORIES } from '../constants.js';
+import { listCourses } from '../api/courses.js';   // 🆕
+import { state } from '../auth.js';                // 🆕 判斷是不是家長
 
 export async function render(container, params) {
   const isEdit = Boolean(params.id);
   setTitle(isEdit ? '編輯食譜' : '新增食譜');
 
-  // ① 新增時用空白資料，編輯時讀取現有的資料
-  let recipe = { id: null, name: '', servings: 4, steps: '', tags: [], recipe_ingredients: [] };
-  if (isEdit) {
-    try {
-      recipe = await getRecipe(params.id);
-    } catch (err) {
-      container.innerHTML = `<section class="card"><p class="error">${escapeHtml(err.message)}</p></section>`;
-      return;
-    }
-    if (!recipe) {
-      container.innerHTML = `<section class="card"><p>找不到這份食譜。<a href="#/recipes">回食譜列表</a></p></section>`;
-      return;
-    }
+  let recipe = { id: null, name: '', servings: 4, steps: '', recipe_courses: [], recipe_ingredients: [] };
+  let courses;
+  try {
+    // 🔄 分類清單和食譜同時讀取
+    [courses, recipe] = await Promise.all([
+      listCourses(),
+      isEdit ? getRecipe(params.id) : recipe,
+    ]);
+  } catch (err) {
+    container.innerHTML = `<section class="card"><p class="error">${escapeHtml(err.message)}</p></section>`;
+    return;
+  }
+  if (!recipe) {
+    container.innerHTML = `<section class="card"><p>找不到這份食譜。<a href="#/recipes">回食譜列表</a></p></section>`;
+    return;
   }
 
   const ings = recipe.recipe_ingredients.length ? recipe.recipe_ingredients : [{}, {}, {}];   // 新食譜先給 3 列空白
@@ -33,11 +37,12 @@ export async function render(container, params) {
         <label>菜名 <input name="name" required value="${escapeHtml(recipe.name)}" placeholder="例：番茄炒蛋"></label>
         <label>基準份量（幾人份）<input name="servings" type="number" min="1" step="1" required value="${recipe.servings}"></label>
         <fieldset class="course-picker">
-          <legend>分類（可複選）</legend>
+          <legend>分類（可複選）${state.role === 'owner' ? '　<a href="#/courses">管理分類</a>' : ''}</legend>
           <div class="options">
-            ${COURSES.map(c => `
+            ${courses.map(c => `
               <label class="pick">
-                <input type="checkbox" name="tags" value="${c}" ${recipe.tags.includes(c) ? 'checked' : ''}> ${c}
+                <input type="checkbox" name="courseIds" value="${c.id}"
+                  ${recipe.recipe_courses.some(rc => rc.id === c.id) ? 'checked' : ''}> ${escapeHtml(c.name)}
               </label>`).join('')}
           </div>
         </fieldset>
@@ -117,7 +122,7 @@ function readForm(form) {
     name: f.get('name').trim(),
     servings: Number(f.get('servings')),
     steps: f.get('steps').trim() || null,
-    tags: f.getAll('tags'),   // 🔄 勾選了哪幾個，就是哪幾個
+    courseIds: f.getAll('courseIds'),
     ingredients: collectIngredients(f),
   };
 }

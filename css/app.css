@@ -213,3 +213,16 @@ textarea {
 }
 .pick input { position: absolute; opacity: 0; pointer-events: none; }
 .pick:has(input:checked) { background: var(--c-primary); border-color: var(--c-primary); color: #fff !important; }
+/* ── Step 5d：分類管理 ── */
+.course-list { list-style: none; margin: 0; padding: 0; }
+.course-list li {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 10px 16px; border-bottom: 1px solid var(--c-border);
+}
+.course-list li:last-child { border-bottom: 0; }
+.course-list .inline-form { flex: 1; min-width: 12em; }
+.course-list .course-name { flex: 1; }
+.course-list .count { font-size: 0.85rem; }
+.row-actions { display: flex; gap: 4px; }
+.row-actions .btn { padding: 6px 10px; }
+.row-actions .btn.danger { margin-top: 0; }

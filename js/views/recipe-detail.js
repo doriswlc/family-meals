@@ -24,7 +24,7 @@ export async function render(container, params) {
     <section class="card">
       <h2>${escapeHtml(r.name)}</h2>
       <p class="muted">${r.servings} 人份</p>
-      ${r.tags.length ? `<p class="tag-line">${r.tags.map(t => `<span class="chip">${escapeHtml(t)}</span>`).join('')}</p>` : ''}
+      ${r.recipe_courses.length ? `<p class="tag-line">${r.recipe_courses.map(c => `<span class="chip">${escapeHtml(c.name)}</span>`).join('')}</p>` : ''}
     </section>
 
     <section class="card">

@@ -4,7 +4,7 @@ import { supabase } from '../supabase.js';
 export async function listRecipes() {
   const { data, error } = await supabase
     .from('recipes')
-    .select('id, name, servings, tags, recipe_ingredients(name)')   // 🔄 搜尋要用
+    .select('id, name, servings, recipe_courses(id, name), recipe_ingredients(name)')
     .order('name');
   if (error) throw error;
   return data;
@@ -13,21 +13,22 @@ export async function listRecipes() {
 export async function getRecipe(id) {
   const { data, error } = await supabase
     .from('recipes')
-    .select('id, name, servings, steps, tags, recipe_ingredients(id, name, quantity, unit, category, sort_order)')
+    .select('id, name, servings, steps, recipe_courses(id, name, sort_order), recipe_ingredients(id, name, quantity, unit, category, sort_order)')
     .eq('id', id)
-    .order('sort_order', { referencedTable: 'recipe_ingredients' })   // 內嵌的食材依順序排
+    .order('sort_order', { referencedTable: 'recipe_ingredients' })
+    .order('sort_order', { referencedTable: 'recipe_courses' })
     .maybeSingle();
   if (error) throw error;
   return data;   // 找不到時是 null
 }
 
-export async function saveRecipe({ id = null, name, servings, steps, tags, ingredients }) {
+export async function saveRecipe({ id = null, name, servings, steps, courseIds, ingredients }) {
   const { data, error } = await supabase.rpc('save_recipe', {
     p_id: id,
     p_name: name,
     p_servings: servings,
     p_steps: steps,
-    p_tags: tags,
+    p_course_ids: courseIds,
     p_ingredients: ingredients,
   });
   if (error) throw error;

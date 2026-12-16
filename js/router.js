@@ -13,6 +13,7 @@ const routes = [
   ['/plan',             () => import('./views/plan.js')],
   ['/shopping',         () => import('./views/shopping.js')],
   ['/family',           () => import('./views/family.js')],
+  ['/courses',          () => import('./views/courses.js')],   // 🆕
 ];
 
 // 🆕 把 '/recipes/:id' 這種寫法轉成正規表示式來比對，並取出參數
