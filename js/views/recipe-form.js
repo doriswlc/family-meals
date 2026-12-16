@@ -2,8 +2,7 @@
 import { setUnsavedCheck } from '../unsaved.js';   // 🆕
 import { getRecipe, saveRecipe } from '../api/recipes.js';
 import { setTitle, escapeHtml } from '../ui.js';
-
-const CATEGORIES = ['蔬菜', '肉類', '海鮮', '蛋豆', '乳製品', '調味料', '乾貨', '其他'];
+import { COURSES, INGREDIENT_CATEGORIES } from '../constants.js';   // 🆕
 
 export async function render(container, params) {
   const isEdit = Boolean(params.id);
@@ -33,7 +32,15 @@ export async function render(container, params) {
       <section class="card form">
         <label>菜名 <input name="name" required value="${escapeHtml(recipe.name)}" placeholder="例：番茄炒蛋"></label>
         <label>基準份量（幾人份）<input name="servings" type="number" min="1" step="1" required value="${recipe.servings}"></label>
-        <label>標籤（用空格或逗號分開）<input name="tags" value="${escapeHtml(recipe.tags.join(' '))}" placeholder="例：快速 便當菜"></label>
+        <fieldset class="course-picker">
+          <legend>分類（可複選）</legend>
+          <div class="options">
+            ${COURSES.map(c => `
+              <label class="pick">
+                <input type="checkbox" name="tags" value="${c}" ${recipe.tags.includes(c) ? 'checked' : ''}> ${c}
+              </label>`).join('')}
+          </div>
+        </fieldset>
       </section>
 
       <section class="card">
@@ -97,7 +104,7 @@ function ingRow(ing) {
       <input name="ingQty" type="number" step="any" min="0" inputmode="decimal" placeholder="數量" value="${ing.quantity ?? ''}">
       <input name="ingUnit" placeholder="單位" value="${escapeHtml(ing.unit ?? '')}">
       <select name="ingCat">
-        ${CATEGORIES.map(c => `<option ${c === (ing.category ?? '其他') ? 'selected' : ''}>${c}</option>`).join('')}
+        ${INGREDIENT_CATEGORIES.map(c => `<option ${c === (ing.category ?? '其他') ? 'selected' : ''}>${c}</option>`).join('')}
       </select>
       <button type="button" class="chip-x" data-action="remove-ing" aria-label="刪除這列">×</button>
     </div>`;
@@ -110,7 +117,7 @@ function readForm(form) {
     name: f.get('name').trim(),
     servings: Number(f.get('servings')),
     steps: f.get('steps').trim() || null,
-    tags: parseTags(f.get('tags')),
+    tags: f.getAll('tags'),   // 🔄 勾選了哪幾個，就是哪幾個
     ingredients: collectIngredients(f),
   };
 }
@@ -130,9 +137,4 @@ function collectIngredients(f) {
       category: cats[i],
     }))
     .filter(ing => ing.name !== '');   // 沒填名稱的空白列略過
-}
-
-// '快速, 便當菜  快速' → ['快速', '便當菜']
-function parseTags(text) {
-  return [...new Set(text.split(/[\s,，、]+/).map(t => t.trim()).filter(Boolean))];
 }

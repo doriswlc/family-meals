@@ -1,13 +1,18 @@
 // js/views/recipes.js
 import { listRecipes } from '../api/recipes.js';
 import { setTitle, escapeHtml } from '../ui.js';
+import { COURSES } from '../constants.js';   // 🆕
 
 export async function render(container) {
   setTitle('食譜');
   container.innerHTML = `
     <div class="toolbar">
-      <input id="search" type="search" placeholder="搜尋菜名或標籤" autocomplete="off">
+      <input id="search" type="search" placeholder="搜尋菜名或食材" autocomplete="off">
       <a class="btn primary" href="#/recipes/new">＋ 新增</a>
+    </div>
+    <div id="course-bar" class="chip-bar">
+      ${['全部', ...COURSES].map(c => `
+        <button type="button" class="filter-chip ${c === '全部' ? 'active' : ''}" data-course="${c}">${c}</button>`).join('')}
     </div>
     <section class="card flush">
       <ul id="recipe-list" class="recipe-list"><li class="muted pad">載入中…</li></ul>
@@ -25,14 +30,16 @@ export async function render(container) {
   const listEl = container.querySelector('#recipe-list');
   const searchEl = container.querySelector('#search');
 
-  // ① 只重畫清單，不動搜尋框
+  let activeCourse = null;   // 🆕 null = 全部
+
   const draw = () => {
     const q = searchEl.value.trim().toLowerCase();
-    const shown = q
-      ? recipes.filter(r =>
-          r.name.toLowerCase().includes(q) ||
-          r.tags.some(t => t.toLowerCase().includes(q)))
-      : recipes;
+    const shown = recipes.filter(r =>
+      (!activeCourse || r.tags.includes(activeCourse)) &&                // 條件一：分類
+      (!q ||                                                               // 條件二：搜尋
+        r.name.toLowerCase().includes(q) ||
+        r.recipe_ingredients.some(i => i.name.toLowerCase().includes(q)))
+    );
 
     listEl.innerHTML = shown.length
       ? shown.map(r => `
@@ -46,5 +53,13 @@ export async function render(container) {
   };
 
   searchEl.addEventListener('input', draw);   // ② 每打一個字就篩選
+  // 🆕 點分類按鈕
+  container.querySelector('#course-bar').addEventListener('click', (e) => {
+    const chip = e.target.closest('.filter-chip');
+    if (!chip) return;
+    activeCourse = chip.dataset.course === '全部' ? null : chip.dataset.course;
+    container.querySelectorAll('.filter-chip').forEach(b => b.classList.toggle('active', b === chip));
+    draw();
+  });
   draw();
 }
