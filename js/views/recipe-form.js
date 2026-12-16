@@ -1,0 +1,127 @@
+// js/views/recipe-form.js
+import { getRecipe, saveRecipe } from '../api/recipes.js';
+import { setTitle, escapeHtml } from '../ui.js';
+
+const CATEGORIES = ['蔬菜', '肉類', '海鮮', '蛋豆', '乳製品', '調味料', '乾貨', '其他'];
+
+export async function render(container, params) {
+  const isEdit = Boolean(params.id);
+  setTitle(isEdit ? '編輯食譜' : '新增食譜');
+
+  // ① 新增時用空白資料，編輯時讀取現有的資料
+  let recipe = { id: null, name: '', servings: 4, steps: '', tags: [], recipe_ingredients: [] };
+  if (isEdit) {
+    try {
+      recipe = await getRecipe(params.id);
+    } catch (err) {
+      container.innerHTML = `<section class="card"><p class="error">${escapeHtml(err.message)}</p></section>`;
+      return;
+    }
+    if (!recipe) {
+      container.innerHTML = `<section class="card"><p>找不到這份食譜。<a href="#/recipes">回食譜列表</a></p></section>`;
+      return;
+    }
+  }
+
+  const ings = recipe.recipe_ingredients.length ? recipe.recipe_ingredients : [{}, {}, {}];   // 新食譜先給 3 列空白
+
+  container.innerHTML = `
+    <form id="recipe-form">
+      <p id="msg" class="error"></p>
+
+      <section class="card form">
+        <label>菜名 <input name="name" required value="${escapeHtml(recipe.name)}" placeholder="例：番茄炒蛋"></label>
+        <label>基準份量（幾人份）<input name="servings" type="number" min="1" step="1" required value="${recipe.servings}"></label>
+        <label>標籤（用空格或逗號分開）<input name="tags" value="${escapeHtml(recipe.tags.join(' '))}" placeholder="例：快速 便當菜"></label>
+      </section>
+
+      <section class="card">
+        <h2>食材</h2>
+        <div id="ing-list">${ings.map(ingRow).join('')}</div>
+        <button type="button" class="btn" data-action="add-ing">＋ 加一列食材</button>
+      </section>
+
+      <section class="card form">
+        <label>做法（一行一個步驟）<textarea name="steps" rows="8">${escapeHtml(recipe.steps ?? '')}</textarea></label>
+      </section>
+
+      <div class="actions">
+        <button class="btn primary">儲存</button>
+        <a class="btn" href="${isEdit ? `#/recipes/${recipe.id}` : '#/recipes'}">取消</a>
+      </div>
+    </form>`;
+
+  const form = container.querySelector('#recipe-form');
+  const list = form.querySelector('#ing-list');
+
+  // ② 監聽器掛在 form 上（不是 container），離開頁面時會跟著 form 一起消失
+  form.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-action]');
+    if (!btn) return;
+
+    if (btn.dataset.action === 'add-ing') {
+      list.insertAdjacentHTML('beforeend', ingRow({}));        // ③ 在清單最後面加一列
+      list.lastElementChild.querySelector('input').focus();
+    } else if (btn.dataset.action === 'remove-ing') {
+      btn.closest('.ing-row').remove();
+    }
+  });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(form);
+    const btn = e.submitter;
+    btn.disabled = true;
+
+    try {
+      const id = await saveRecipe({
+        id: recipe.id,
+        name: f.get('name'),
+        servings: Number(f.get('servings')),
+        steps: f.get('steps').trim() || null,
+        tags: parseTags(f.get('tags')),
+        ingredients: collectIngredients(f),
+      });
+      location.hash = `#/recipes/${id}`;   // 存好後跳到詳情頁
+    } catch (err) {
+      form.querySelector('#msg').textContent = err.message;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      btn.disabled = false;
+    }
+  });
+}
+
+function ingRow(ing) {
+  return `
+    <div class="ing-row">
+      <input name="ingName" placeholder="食材" value="${escapeHtml(ing.name ?? '')}">
+      <input name="ingQty" type="number" step="any" min="0" inputmode="decimal" placeholder="數量" value="${ing.quantity ?? ''}">
+      <input name="ingUnit" placeholder="單位" value="${escapeHtml(ing.unit ?? '')}">
+      <select name="ingCat">
+        ${CATEGORIES.map(c => `<option ${c === (ing.category ?? '其他') ? 'selected' : ''}>${c}</option>`).join('')}
+      </select>
+      <button type="button" class="chip-x" data-action="remove-ing" aria-label="刪除這列">×</button>
+    </div>`;
+}
+
+// ④ 同名的欄位有很多個，用 getAll 一次全部拿出來，再依位置配對
+function collectIngredients(f) {
+  const names = f.getAll('ingName');
+  const qtys  = f.getAll('ingQty');
+  const units = f.getAll('ingUnit');
+  const cats  = f.getAll('ingCat');
+
+  return names
+    .map((name, i) => ({
+      name: name.trim(),
+      quantity: qtys[i] === '' ? null : Number(qtys[i]),
+      unit: units[i].trim(),
+      category: cats[i],
+    }))
+    .filter(ing => ing.name !== '');   // 沒填名稱的空白列略過
+}
+
+// '快速, 便當菜  快速' → ['快速', '便當菜']
+function parseTags(text) {
+  return [...new Set(text.split(/[\s,，、]+/).map(t => t.trim()).filter(Boolean))];
+}

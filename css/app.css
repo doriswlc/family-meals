@@ -142,3 +142,55 @@ select {
 .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
 .actions .btn.danger { margin-top: 0; }
 .badge.owner { background: #ffedd5; color: var(--c-primary); }
+/* ── Step 5：食譜 ── */
+a.btn { display: inline-block; text-decoration: none; text-align: center; }
+.pad { padding: 12px 16px; }
+
+.toolbar { display: flex; gap: 8px; margin-bottom: 12px; }
+.toolbar input { flex: 1; min-width: 0; }
+
+.card.flush { padding: 0; overflow: hidden; }
+.recipe-list { list-style: none; margin: 0; padding: 0; }
+.recipe-list a {
+  display: block; padding: 12px 16px;
+  color: inherit; text-decoration: none;
+  border-bottom: 1px solid var(--c-border);
+}
+.recipe-list li:last-child a { border-bottom: 0; }
+.recipe-list .meta { font-size: 0.8rem; margin-top: 2px; }
+
+.tag-line { display: flex; gap: 6px; flex-wrap: wrap; }
+.tag-line .chip { padding-right: 10px; }
+
+.ing-list { list-style: none; margin: 0; padding: 0; }
+.ing-list li {
+  display: flex; justify-content: space-between; gap: 12px;
+  padding: 8px 0; border-bottom: 1px dashed var(--c-border);
+}
+.ing-list li:last-child { border-bottom: 0; }
+
+.steps { margin: 0; padding-left: 1.4em; line-height: 1.7; }
+.steps li { margin-bottom: 6px; }
+
+textarea {
+  font: inherit; font-size: 16px; padding: 10px 12px;
+  border: 1px solid var(--c-border); border-radius: 8px;
+  resize: vertical; color: var(--c-text);
+}
+
+/* 食材列：第一行「名稱＋刪除」，第二行「數量、單位、分類」 */
+.ing-row {
+  display: grid; gap: 6px;
+  grid-template-columns: 1fr 1fr 1.4fr auto;
+  grid-template-areas:
+    "name name name del"
+    "qty  unit cat  cat";
+  padding: 10px 0; border-bottom: 1px dashed var(--c-border);
+}
+.ing-row:last-child { margin-bottom: 12px; }
+.ing-row input, .ing-row select { min-width: 0; width: 100%; }
+.ing-row [name=ingName] { grid-area: name; }
+.ing-row [name=ingQty]  { grid-area: qty; }
+.ing-row [name=ingUnit] { grid-area: unit; }
+.ing-row [name=ingCat]  { grid-area: cat; }
+.ing-row .chip-x        { grid-area: del; font-size: 1.3rem; }
