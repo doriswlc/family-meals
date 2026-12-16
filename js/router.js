@@ -1,4 +1,5 @@
 // js/router.js
+import { hasUnsavedChanges, clearUnsavedCheck } from './unsaved.js';   // 🆕
 import { escapeHtml } from './ui.js';
 import { state, loadState } from './auth.js';                     // 🆕
 
@@ -39,12 +40,31 @@ const onboardingView = () => import('./views/onboarding.js');     // 🆕
 let container = null;                                             // 🔄 改成模組變數
 let cleanup = null;
 let renderId = 0;
+let currentHash = location.hash;   // 🆕 使用者取消離開時，要把網址改回這裡
 
 export async function startRouter(el) {                           // 🔄 變成 async
   container = el;
-  window.addEventListener('hashchange', render);
+  window.addEventListener('hashchange', onHashChange);          // 🔄 先經過檢查，不直接 render
+  window.addEventListener('beforeunload', onBeforeUnload);     // 🆕
   window.addEventListener('app:refresh', refresh);                // 🆕 ③
   await refresh();
+}
+
+// 🆕 網址的 # 改變時：有未儲存的變更就先問一下
+function onHashChange() {
+  if (hasUnsavedChanges() && !confirm('有尚未儲存的變更，確定要離開這一頁嗎？')) {
+    history.replaceState(null, '', currentHash);   // 把網址改回去，畫面不動
+    return;
+  }
+  render();
+}
+
+// 🆕 重新整理、關閉分頁時：交給瀏覽器跳出它自己的提醒
+function onBeforeUnload(e) {
+  if (hasUnsavedChanges()) {
+    e.preventDefault();
+    e.returnValue = '';   // 舊版瀏覽器需要這行
+  }
 }
 
 // 🆕 重新讀取登入狀態，再重畫畫面
@@ -69,6 +89,8 @@ function pickView(path) {
 async function render() {                                         // 🔄 不用再傳 container
   const myId = ++renderId;
   const path = location.hash.slice(1) || '/';
+  currentHash = location.hash;   // 🆕 記住現在的位置
+  clearUnsavedCheck();           // 🆕 換頁了，上一頁登記的檢查作廢
   const { load, params } = pickView(path);
 
   document.body.classList.toggle('no-tabs', !state.household);    // 🆕 沒家庭就藏起分頁列

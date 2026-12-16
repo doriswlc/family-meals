@@ -1,4 +1,5 @@
 // js/views/recipe-form.js
+import { setUnsavedCheck } from '../unsaved.js';   // 🆕
 import { getRecipe, saveRecipe } from '../api/recipes.js';
 import { setTitle, escapeHtml } from '../ui.js';
 
@@ -53,12 +54,17 @@ export async function render(container, params) {
 
   const form = container.querySelector('#recipe-form');
   const list = form.querySelector('#ing-list');
+  // 🆕 有任何輸入就標記為「改過了」，並告訴 router 怎麼檢查
+  let dirty = false;
+  form.addEventListener('input', () => { dirty = true; });
+  setUnsavedCheck(() => dirty);
 
   // ② 監聽器掛在 form 上（不是 container），離開頁面時會跟著 form 一起消失
   form.addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-action]');
     if (!btn) return;
 
+    dirty = true;   // 🆕
     if (btn.dataset.action === 'add-ing') {
       list.insertAdjacentHTML('beforeend', ingRow({}));        // ③ 在清單最後面加一列
       list.lastElementChild.querySelector('input').focus();
@@ -82,6 +88,7 @@ export async function render(container, params) {
         tags: parseTags(f.get('tags')),
         ingredients: collectIngredients(f),
       });
+      dirty = false;   // 🆕 已經存好了，不要再攔
       location.hash = `#/recipes/${id}`;   // 存好後跳到詳情頁
     } catch (err) {
       form.querySelector('#msg').textContent = err.message;
