@@ -1,7 +1,6 @@
 // js/views/family.js
 import { supabase } from '../supabase.js';
 import { state } from '../auth.js';
-import { setTitle, escapeHtml } from '../ui.js';
 import { setTitle, escapeHtml, refreshApp } from '../ui.js';   // 🔄 加 refreshApp
 
 const LEVELS = [
