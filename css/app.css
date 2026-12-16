@@ -271,3 +271,21 @@ textarea {
 .import-status { margin-left: auto; font-size: 0.85rem; }
 .badge.warn { background: #fef3c7; color: #92400e; }
 details summary { cursor: pointer; margin: 8px 0; }
+/* ── Step 6b：喜惡提醒與份量 ── */
+.avoid   { color: #b91c1c; }
+.dislike { color: #b45309; }
+
+.slot-alerts {
+  grid-column: 1 / -1;
+  display: flex; flex-direction: column; gap: 2px;
+  font-size: 0.8rem;
+}
+
+.slot-summary {
+  background: var(--c-bg); border-radius: 8px;
+  padding: 10px 12px; font-size: 0.9rem;
+}
+.slot-summary:empty { display: none; }
+.slot-summary h3 { font-size: 0.9rem; margin: 0 0 4px; }
+.slot-summary ul { margin: 0 0 8px; padding-left: 1.2em; }
+.slot-summary .conflicts { list-style: none; padding-left: 0; }

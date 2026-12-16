@@ -1,4 +1,5 @@
 // js/views/plan.js
+import { findConflicts, conflictText } from '../food-match.js';   // 🆕
 import { listSlots, saveSlot, deleteSlot } from '../api/plan.js';
 import { listRecipes } from '../api/recipes.js';
 import { listCourses } from '../api/courses.js';
@@ -48,9 +49,10 @@ export async function render(container, params) {
     return;
   }
 
+  const recipeById = new Map(recipes.map(r => [r.id, r]));   // 🆕
   const drawWeek = () => {
     weekEl.innerHTML = days
-      .map(d => dayCard(d, slots.filter(s => s.slot_date === toISODate(d))))
+      .map(d => dayCard(d, slots.filter(s => s.slot_date === toISODate(d)), recipeById, people))
       .join('');
   };
   const reload = async () => {
@@ -107,7 +109,7 @@ export async function render(container, params) {
           </div>
           <div id="recipe-options" class="recipe-options"></div>
         </div>
-
+        <div id="slot-summary" class="slot-summary"></div>
         <label>備註 <input name="note" value="${escapeHtml(slot.note ?? '')}" placeholder="例：外食、吃剩菜"></label>
 
         <p id="slot-msg" class="error"></p>
@@ -139,6 +141,33 @@ export async function render(container, params) {
         : '<p class="muted pad">找不到符合的菜</p>';
     };
     drawOptions();
+
+    // 🆕 份量與提醒：讀取目前畫面上的狀態，每次有變動就重算
+    const summaryEl = form.querySelector('#slot-summary');
+    const drawSummary = () => {
+      const type = form.mealType.value;
+      const ids = new Set([...form.querySelectorAll('[name=personIds]:checked')].map(cb => cb.value));
+      const attendees = people.filter(p => ids.has(p.id));
+      const picked = [...chosen].map(id => recipeById.get(id)).filter(Boolean);
+
+      if (picked.length === 0) { summaryEl.innerHTML = ''; return; }
+
+      const needed = type === 'bento' ? (Number(form.boxes.value) || attendees.length) : attendees.length;
+      const unit = type === 'bento' ? '盒' : '人';
+      const conflicts = findConflicts(picked, attendees);
+
+      summaryEl.innerHTML = `
+        <h3>份量（${needed} ${unit}）</h3>
+        <ul>
+          ${picked.map(r => `<li>${escapeHtml(r.name)}：食譜 ${r.servings} 人份 → ${scaleText(needed, r.servings)}</li>`).join('')}
+        </ul>
+        ${conflicts.length
+          ? `<h3>提醒</h3><ul class="conflicts">${conflicts.map(c => `<li class="${c.level}">${escapeHtml(conflictText(c))}</li>`).join('')}</ul>`
+          : '<p class="muted">出席的人都沒有不吃的食材 👍</p>'}`;
+    };
+    drawSummary();
+    form.addEventListener('change', drawSummary);   // 勾選人、勾選菜、換餐別
+    form.addEventListener('input', drawSummary);    // 改盒數
 
     searchEl.addEventListener('input', drawOptions);
 
@@ -210,7 +239,7 @@ export async function render(container, params) {
 }
 
 // ── 一天的卡片 ──
-function dayCard(date, daySlots) {
+function dayCard(date, daySlots, recipeById, people) {
   const iso = toISODate(date);
   const isToday = iso === toISODate(new Date());
   const sorted = [...daySlots].sort((a, b) => MEAL_ORDER[a.meal_type] - MEAL_ORDER[b.meal_type]);
@@ -226,6 +255,7 @@ function dayCard(date, daySlots) {
             ${s.note ? `<span class="muted">${escapeHtml(s.note)}</span>` : ''}
           </span>
           <span class="muted slot-people">${s.personIds.length}人</span>
+          ${slotAlerts(s, recipeById, people)}
         </button>`).join('')}
       <button type="button" class="btn add-slot" data-action="add" data-date="${iso}">＋ 加一餐</button>
     </section>`;
@@ -236,4 +266,22 @@ function defaultPeople(mealType, people) {
   return mealType === 'bento'
     ? people.filter(p => p.takes_bento).map(p => p.id)
     : people.map(p => p.id);
+}
+
+// 這一餐的喜惡提醒（只看出席者）
+function slotAlerts(slot, recipeById, people) {
+  const attendees = people.filter(p => slot.personIds.includes(p.id));
+  const recipes = slot.recipes.map(r => recipeById.get(r.id)).filter(Boolean);
+  const conflicts = findConflicts(recipes, attendees);
+  if (conflicts.length === 0) return '';
+  return `<span class="slot-alerts">
+    ${conflicts.map(c => `<span class="${c.level}">${escapeHtml(conflictText(c))}</span>`).join('')}
+  </span>`;
+}
+
+// 需要的份量 ÷ 食譜的基準份量 → 要做幾倍
+function scaleText(needed, servings) {
+  if (needed === 0) return '還沒選人';
+  const ratio = needed / servings;
+  return ratio === 1 ? '照食譜做' : `做 ×${Math.round(ratio * 10) / 10}`;
 }
