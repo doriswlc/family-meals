@@ -11,6 +11,7 @@ const routes = [
   ['/recipes/:id',      () => import('./views/recipe-detail.js')],  // 🆕
   ['/recipes/:id/edit', () => import('./views/recipe-form.js')],    // 🆕 跟 new 共用同一個畫面
   ['/plan',             () => import('./views/plan.js')],
+  ['/plan/:week',       () => import('./views/plan.js')],   // 🆕 某一週（該週週日的日期）
   ['/shopping',         () => import('./views/shopping.js')],
   ['/family',           () => import('./views/family.js')],
   ['/courses',          () => import('./views/courses.js')],   // 🆕

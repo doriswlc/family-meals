@@ -226,3 +226,40 @@ textarea {
 .row-actions { display: flex; gap: 4px; }
 .row-actions .btn { padding: 6px 10px; }
 .row-actions .btn.danger { margin-top: 0; }
+/* ── Step 6：週菜單 ── */
+.week-nav { display: flex; gap: 8px; margin-bottom: 8px; }
+.week-nav .btn { flex: 1; }
+.week-title { text-align: center; font-weight: 600; margin: 0 0 12px; }
+
+.day.today { border-color: var(--c-primary); }
+.slot {
+  display: grid; grid-template-columns: 4.5em 1fr auto; gap: 8px; align-items: start;
+  width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer;
+  background: var(--c-bg); border: 1px solid var(--c-border); border-radius: 8px;
+  padding: 8px 10px; margin-bottom: 6px;
+}
+.slot-meal { font-weight: 600; font-size: 0.9rem; color: var(--c-primary); }
+.slot-body { display: flex; flex-direction: column; gap: 2px; }
+.slot-people { font-size: 0.8rem; }
+.add-slot { width: 100%; border-style: dashed; color: var(--c-muted); }
+
+.slot-dialog {
+  width: min(560px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  border: 0; border-radius: 12px; padding: 16px;
+}
+.slot-dialog::backdrop { background: rgb(0 0 0 / 0.4); }
+.slot-dialog h2 { margin: 0; font-size: 1.05rem; }
+.slot-form:not([data-meal="bento"]) .boxes-field { display: none; }
+
+.picker-head { font-size: 0.9rem; color: var(--c-muted); margin-bottom: 6px; }
+.recipe-options {
+  max-height: 40vh; overflow-y: auto; margin-top: 8px;
+  border: 1px solid var(--c-border); border-radius: 8px;
+}
+.recipe-option {
+  display: flex !important; align-items: center; gap: 8px;
+  padding: 8px 10px; border-bottom: 1px solid var(--c-border);
+  color: var(--c-text) !important;
+}
+.recipe-option:last-child { border-bottom: 0; }
