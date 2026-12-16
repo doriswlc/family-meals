@@ -263,3 +263,11 @@ textarea {
   color: var(--c-text) !important;
 }
 .recipe-option:last-child { border-bottom: 0; }
+/* ── Step 5e：貼上匯入 ── */
+.import-head {
+  display: flex !important; align-items: center; gap: 8px; flex-wrap: wrap;
+  color: var(--c-text) !important; cursor: pointer;
+}
+.import-status { margin-left: auto; font-size: 0.85rem; }
+.badge.warn { background: #fef3c7; color: #92400e; }
+details summary { cursor: pointer; margin: 8px 0; }

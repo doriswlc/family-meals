@@ -43,6 +43,9 @@ export async function render(container, params) {
       ${steps.length
         ? `<ol class="steps">${steps.map(s => `<li>${escapeHtml(s)}</li>`).join('')}</ol>`
         : '<p class="muted">還沒有做法</p>'}
+      ${isSafeUrl(r.source_url)
+        ? `<p><a href="${escapeHtml(r.source_url)}" target="_blank" rel="noopener noreferrer">查看原始食譜 ↗</a></p>`
+        : ''}
     </section>
 
     <div class="actions">
@@ -65,4 +68,9 @@ export async function render(container, params) {
 // 1.50 → '1.5'、3 → '3'、null → ''
 function fmtQty(q) {
   return q == null ? '' : String(Number(q));
+}
+
+// 只有 http／https 開頭才做成連結（防止 javascript: 這類網址）
+function isSafeUrl(url) {
+  return typeof url === 'string' && /^https?:\/\//.test(url);
 }

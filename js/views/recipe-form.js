@@ -10,7 +10,7 @@ export async function render(container, params) {
   const isEdit = Boolean(params.id);
   setTitle(isEdit ? '編輯食譜' : '新增食譜');
 
-  let recipe = { id: null, name: '', servings: 4, steps: '', recipe_courses: [], recipe_ingredients: [] };
+  let recipe = { id: null, name: '', servings: 4, steps: '', source_url: null, recipe_courses: [], recipe_ingredients: [] };
   let courses;
   try {
     // 🔄 分類清單和食譜同時讀取
@@ -56,6 +56,10 @@ export async function render(container, params) {
 
       <section class="card form">
         <label>做法（一行一個步驟）<textarea name="steps" rows="8">${escapeHtml(recipe.steps ?? '')}</textarea></label>
+        <label>參考來源網址
+          <input name="sourceUrl" type="url" pattern="https?://.+" placeholder="https://…"
+            value="${escapeHtml(recipe.source_url ?? '')}">
+        </label>
       </section>
 
       <div class="actions">
@@ -122,6 +126,7 @@ function readForm(form) {
     name: f.get('name').trim(),
     servings: Number(f.get('servings')),
     steps: f.get('steps').trim() || null,
+    sourceUrl: f.get('sourceUrl').trim() || null,
     courseIds: f.getAll('courseIds'),
     ingredients: collectIngredients(f),
   };

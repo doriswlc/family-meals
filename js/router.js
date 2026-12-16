@@ -8,6 +8,7 @@ const routes = [
   ['/',                 () => import('./views/home.js')],
   ['/recipes',          () => import('./views/recipes.js')],
   ['/recipes/new',      () => import('./views/recipe-form.js')],    // 🆕 一定要在 :id 前面
+  ['/recipes/import',   () => import('./views/recipe-import.js')],   // 🆕 一定要在 /recipes/:id 前面
   ['/recipes/:id',      () => import('./views/recipe-detail.js')],  // 🆕
   ['/recipes/:id/edit', () => import('./views/recipe-form.js')],    // 🆕 跟 new 共用同一個畫面
   ['/plan',             () => import('./views/plan.js')],

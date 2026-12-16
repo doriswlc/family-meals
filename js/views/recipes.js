@@ -7,8 +7,9 @@ export async function render(container) {
   setTitle('食譜');
   container.innerHTML = `
     <div class="toolbar">
-      <input id="search" type="search" placeholder="搜尋菜名或食材" autocomplete="off">
+      <input id="search" type="search" placeholder="搜尋菜名或食材，多個用空格分開" autocomplete="off">
       <a class="btn primary" href="#/recipes/new">＋ 新增</a>
+      <a class="btn" href="#/recipes/import">貼上匯入</a>
     </div>
     <div id="course-bar" class="chip-bar"></div>
     <section class="card flush">
@@ -34,20 +35,31 @@ export async function render(container) {
   let activeCourse = null;   // 🆕 null = 全部
 
   const draw = () => {
-    const q = searchEl.value.trim().toLowerCase();
-    const shown = recipes.filter(r =>
-      (!activeCourse || r.recipe_courses.some(c => c.id === activeCourse)) &&   // 條件一：分類
-      (!q ||                                                               // 條件二：搜尋
-        r.name.toLowerCase().includes(q) ||
-        r.recipe_ingredients.some(i => i.name.toLowerCase().includes(q)))
-    );
+    // 「雞腿排 洋蔥」→ ['雞腿排', '洋蔥']
+    const words = searchEl.value.trim().toLowerCase().split(/[\s、,，]+/).filter(Boolean);
+
+    const matches = (r, w) =>
+      r.name.toLowerCase().includes(w) ||
+      r.recipe_ingredients.some(i => i.name.toLowerCase().includes(w));
+
+    const scored = recipes
+      .filter(r => !activeCourse || r.recipe_courses.some(c => c.id === activeCourse))   // 條件一：分類
+      .map(r => ({ r, hits: words.filter(w => matches(r, w)).length }))                  // 算出符合幾個
+      .filter(x => words.length === 0 || x.hits > 0)                                    // 條件二：至少符合一個
+      .sort((a, b) => b.hits - a.hits);                                                  // 符合越多越前面
+
+    const shown = scored.map(x => x.r);
+    const hitsOf = new Map(scored.map(x => [x.r.id, x.hits]));
 
     listEl.innerHTML = shown.length
       ? shown.map(r => `
           <li>
             <a href="#/recipes/${r.id}">
               <strong>${escapeHtml(r.name)}</strong>
-              <div class="muted meta">${r.servings} 人份${r.recipe_courses.length ? '・' + r.recipe_courses.map(c => escapeHtml(c.name)).join('、') : ''}</div>
+              <div class="muted meta">
+                ${r.servings} 人份${r.recipe_courses.length ? '・' + r.recipe_courses.map(c => escapeHtml(c.name)).join('、') : ''}
+                ${words.length > 1 ? `・符合 ${hitsOf.get(r.id)}／${words.length}` : ''}
+              </div>
             </a>
           </li>`).join('')
       : `<li class="muted pad">${recipes.length ? '找不到符合的食譜' : '還沒有食譜，按「＋ 新增」開始建立'}</li>`;
