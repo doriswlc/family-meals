@@ -98,11 +98,13 @@ function personCard(p, roleOf) {                                   // 🔄 多�
 
       <form data-action="save-person" data-id="${p.id}" class="form">
         <label>稱呼 <input name="displayName" required value="${escapeHtml(p.display_name)}"></label>
-        <label class="choice">
-          <input type="checkbox" name="takesBento" ${p.takes_bento ? 'checked' : ''}> 需要帶便當
-        </label>
-        <label>便當加熱方式 <select name="heating">${options(HEATING, p.heating)}</select></label>
-        <label>飯量 <select name="portion">${options(PORTION, p.portion)}</select></label>
+        <div class="inline-row bento-row">
+          <label class="choice">
+            <input type="checkbox" name="takesBento" ${p.takes_bento ? 'checked' : ''}> 需要帶便當
+          </label>
+          <label class="inline-field heating-field">加熱 <select name="heating">${options(HEATING, p.heating)}</select></label>
+        </div>
+        <label class="inline-field">飯量 <select name="portion">${options(PORTION, p.portion)}</select></label>
         <label>備註 <input name="note" value="${escapeHtml(p.note ?? '')}"></label>
         <button class="btn primary">儲存</button>
       </form>
@@ -159,7 +161,7 @@ async function onSubmit(e, container) {
         .update({
           display_name: f.get('displayName').trim(),
           takes_bento:  f.get('takesBento') === 'on',   // 沒勾選時 f.get() 是 null
-          heating:      f.get('heating'),
+          heating:      f.get('takesBento') === 'on' ? f.get('heating') : 'none',   // 不帶便當，加熱方式就沒有意義),
           portion:      f.get('portion'),
           note:         f.get('note').trim() || null,
         })

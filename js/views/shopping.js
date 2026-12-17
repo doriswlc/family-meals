@@ -6,6 +6,8 @@ import { buildShoppingList } from '../shopping.js';
 import { INGREDIENT_CATEGORIES } from '../constants.js';
 import { toISODate, parseISODate, addDays, startOfWeek, formatDay } from '../dates.js';
 import { setTitle, escapeHtml, fmtQty } from '../ui.js';
+import { state } from '../auth.js';                   // 🆕
+import { readJSON, writeJSON } from '../storage.js';  // 🆕
 
 export async function render(container, params) {
   setTitle('採買');
@@ -48,12 +50,22 @@ export async function render(container, params) {
   const msgEl = container.querySelector('#msg');
   let items = [];
 
+  const cacheKey = `family-meals:shopping:${state.household.id}:${fromISO}`;   // 🆕 哪一家、哪一週
+
   const reload = async () => {
     try {
       items = await listItems(fromISO);
-      listEl.innerHTML = renderList(items);
+      writeJSON(cacheKey, items);                // 🆕 讀到了就存一份
+      listEl.innerHTML = renderList(items, false);
     } catch (err) {
-      msgEl.textContent = err.message;
+      const cached = readJSON(cacheKey);         // 🆕 讀不到：改用上次存的
+      if (!cached) {
+        msgEl.textContent = err.message;
+        return;
+      }
+      items = cached;
+      msgEl.textContent = '目前離線，顯示的是上次讀取的清單，暫時不能勾選。';
+      listEl.innerHTML = renderList(items, true);
     }
   };
   await reload();
@@ -139,7 +151,7 @@ export async function render(container, params) {
   };
 }
 
-function renderList(items) {
+function renderList(items, readonly) {
   if (items.length === 0) {
     return `<section class="card"><p class="muted">這週還沒有採買項目。按「從菜單產生／更新」，或在下面手動加入。</p></section>`;
   }
@@ -160,11 +172,11 @@ function renderList(items) {
         ${list.map(i => `
           <li class="${i.is_checked ? 'done' : ''}">
             <label>
-              <input type="checkbox" data-id="${i.id}" ${i.is_checked ? 'checked' : ''}>
+              <input type="checkbox" data-id="${i.id}" ${i.is_checked ? 'checked' : ''} ${readonly ? 'disabled' : ''}>
               <span class="shop-name">${escapeHtml(i.name)}</span>
               <span class="muted">${fmtQty(i.quantity)} ${escapeHtml(i.unit ?? '')}</span>
             </label>
-            ${i.source === 'manual'
+            ${i.source === 'manual' && !readonly
               ? `<button type="button" class="chip-x" data-delete="${i.id}" aria-label="刪除">×</button>`
               : ''}
           </li>`).join('')}
