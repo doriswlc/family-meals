@@ -1,7 +1,173 @@
 // js/views/shopping.js
-import { setTitle } from '../ui.js';
+import { listSlots } from '../api/plan.js';
+import { listRecipes } from '../api/recipes.js';
+import { listItems, replacePlanItems, addItem, setChecked, deleteItem, subscribeItems } from '../api/shopping.js';
+import { buildShoppingList } from '../shopping.js';
+import { INGREDIENT_CATEGORIES } from '../constants.js';
+import { toISODate, parseISODate, addDays, startOfWeek, formatDay } from '../dates.js';
+import { setTitle, escapeHtml, fmtQty } from '../ui.js';
 
-export function render(container) {
-  setTitle('購物清單');
-  container.innerHTML = `<section class="card"><p class="muted">購物清單（Step 5）</p></section>`;
+export async function render(container, params) {
+  setTitle('採買');
+
+  const base = params.week ? parseISODate(params.week) : new Date();
+  if (!base) {
+    container.innerHTML = `<section class="card"><p>日期格式不正確。<a href="#/shopping">回到本週</a></p></section>`;
+    return;
+  }
+  const weekStart = startOfWeek(base);
+  const fromISO = toISODate(weekStart);
+  const toISO = toISODate(addDays(weekStart, 6));
+
+  container.innerHTML = `
+    <div class="week-nav">
+      <a class="btn" href="#/shopping/${toISODate(addDays(weekStart, -7))}">‹ 上週</a>
+      <a class="btn" href="#/shopping">本週</a>
+      <a class="btn" href="#/shopping/${toISODate(addDays(weekStart, 7))}">下週 ›</a>
+    </div>
+    <p class="week-title">${formatDay(weekStart)} – ${formatDay(addDays(weekStart, 6))}</p>
+    <div class="actions" style="margin: 0 0 12px">
+      <button id="gen-btn" class="btn primary">從菜單產生／更新</button>
+    </div>
+    <p id="msg" class="muted"></p>
+    <div id="list"><p class="muted">載入中…</p></div>
+    <section class="card">
+      <form id="add-form" class="add-item">
+        <input name="name" required placeholder="手動加一項，例：衛生紙">
+        <input name="quantity" type="number" step="any" min="0" inputmode="decimal" placeholder="數量">
+        <input name="unit" placeholder="單位">
+        <select name="category">
+          ${INGREDIENT_CATEGORIES.filter(c => c !== '免採買')
+            .map(c => `<option ${c === '其他' ? 'selected' : ''}>${c}</option>`).join('')}
+        </select>
+        <button class="btn">加入</button>
+      </form>
+    </section>`;
+
+  const listEl = container.querySelector('#list');
+  const msgEl = container.querySelector('#msg');
+  let items = [];
+
+  const reload = async () => {
+    try {
+      items = await listItems(fromISO);
+      listEl.innerHTML = renderList(items);
+    } catch (err) {
+      msgEl.textContent = err.message;
+    }
+  };
+  await reload();
+
+  // ── 從菜單產生 ──
+  container.querySelector('#gen-btn').addEventListener('click', async (e) => {
+    e.target.disabled = true;
+    msgEl.textContent = '計算中…';
+    try {
+      const [slots, recipes] = await Promise.all([listSlots(fromISO, toISO), listRecipes()]);
+      const list = buildShoppingList(slots, new Map(recipes.map(r => [r.id, r])));
+      const count = await replacePlanItems(fromISO, list);
+      msgEl.textContent = `已依照這週的 ${slots.length} 餐，產生 ${count} 項（手動加的項目不受影響）。`;
+      await reload();
+    } catch (err) {
+      msgEl.textContent = err.message;
+    }
+    e.target.disabled = false;
+  });
+
+  // ── ① 勾選：樂觀更新 ──
+  listEl.addEventListener('change', async (e) => {
+    const cb = e.target.closest('input[data-id]');
+    if (!cb) return;
+    const item = items.find(i => i.id === cb.dataset.id);
+    const checked = cb.checked;
+    const li = cb.closest('li');
+
+    item.is_checked = checked;              // 1. 先改畫面
+    li.classList.toggle('done', checked);
+    try {
+      await setChecked(item.id, checked);    // 2. 再寫入資料庫
+    } catch (err) {
+      item.is_checked = !checked;            // 3. 失敗就改回來
+      cb.checked = !checked;
+      li.classList.toggle('done', !checked);
+      msgEl.textContent = `更新失敗：${err.message}`;
+    }
+  });
+
+  // ── 刪除手動項目 ──
+  listEl.addEventListener('click', async (e) => {
+    const btn = e.target.closest('button[data-delete]');
+    if (!btn) return;
+    try {
+      await deleteItem(btn.dataset.delete);
+      await reload();
+    } catch (err) {
+      msgEl.textContent = err.message;
+    }
+  });
+
+  // ── 手動新增 ──
+  const form = container.querySelector('#add-form');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(form);
+    try {
+      await addItem(fromISO, {
+        name: f.get('name').trim(),
+        quantity: f.get('quantity') === '' ? null : Number(f.get('quantity')),
+        unit: f.get('unit').trim() || null,
+        category: f.get('category'),
+      });
+      form.reset();
+      await reload();
+    } catch (err) {
+      msgEl.textContent = err.message;
+    }
+  });
+
+  // ── ② 即時同步：家人勾選、新增時，自動重新讀取 ──
+  let timer = null;
+  const unsubscribe = subscribeItems(fromISO, () => {
+    clearTimeout(timer);
+    timer = setTimeout(reload, 300);   // ③ 等 0.3 秒內沒有新通知，才重讀一次
+  });
+
+  // ④ 離開這一頁時：取消訂閱、取消還沒執行的重讀
+  return () => {
+    clearTimeout(timer);
+    unsubscribe();
+  };
+}
+
+function renderList(items) {
+  if (items.length === 0) {
+    return `<section class="card"><p class="muted">這週還沒有採買項目。按「從菜單產生／更新」，或在下面手動加入。</p></section>`;
+  }
+
+  // 依分類分組，分類照 INGREDIENT_CATEGORIES 的順序
+  const order = Object.fromEntries(INGREDIENT_CATEGORIES.map((c, i) => [c, i]));
+  const groups = new Map();
+  for (const i of items) {
+    if (!groups.has(i.category)) groups.set(i.category, []);
+    groups.get(i.category).push(i);
+  }
+  const sorted = [...groups].sort((a, b) => (order[a[0]] ?? 99) - (order[b[0]] ?? 99));
+
+  return sorted.map(([category, list]) => `
+    <section class="card shop-group">
+      <h2>${escapeHtml(category)}<span class="muted">${list.filter(i => !i.is_checked).length}／${list.length}</span></h2>
+      <ul class="shop-list">
+        ${list.map(i => `
+          <li class="${i.is_checked ? 'done' : ''}">
+            <label>
+              <input type="checkbox" data-id="${i.id}" ${i.is_checked ? 'checked' : ''}>
+              <span class="shop-name">${escapeHtml(i.name)}</span>
+              <span class="muted">${fmtQty(i.quantity)} ${escapeHtml(i.unit ?? '')}</span>
+            </label>
+            ${i.source === 'manual'
+              ? `<button type="button" class="chip-x" data-delete="${i.id}" aria-label="刪除">×</button>`
+              : ''}
+          </li>`).join('')}
+      </ul>
+    </section>`).join('');
 }

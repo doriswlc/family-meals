@@ -1,6 +1,6 @@
 // js/views/recipe-detail.js
 import { getRecipe, deleteRecipe } from '../api/recipes.js';
-import { setTitle, escapeHtml } from '../ui.js';
+import { setTitle, escapeHtml, fmtQty } from '../ui.js';
 
 export async function render(container, params) {
   setTitle('食譜');
@@ -63,11 +63,6 @@ export async function render(container, params) {
       alert(err.message);
     }
   });
-}
-
-// 1.50 → '1.5'、3 → '3'、null → ''
-function fmtQty(q) {
-  return q == null ? '' : String(Number(q));
 }
 
 // 只有 http／https 開頭才做成連結（防止 javascript: 這類網址）

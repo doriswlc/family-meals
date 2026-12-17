@@ -14,3 +14,8 @@ export function setTitle(text) {
 }
 
 export const refreshApp = () => window.dispatchEvent(new Event('app:refresh'));   // 🆕
+
+// 1.50 → '1.5'、3 → '3'、null → ''
+export function fmtQty(q) {
+  return q == null ? '' : String(Number(q));
+}

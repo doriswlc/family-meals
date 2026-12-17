@@ -74,7 +74,7 @@ export async function render(container, params) {
     const isNew = !slot.id;
     const mealType = slot.meal_type ?? 'dinner';
     const chosen = new Set((slot.recipes ?? []).map(r => r.id));                 // ② 選了哪些菜
-    const present = new Set(slot.personIds ?? defaultPeople(mealType, people));
+    const present = new Set(slot.personIds ?? defaultPeople(mealType, slot.slot_date, people));
 
     dialog.innerHTML = `
       <form id="slot-form" class="form slot-form" data-meal="${mealType}">
@@ -189,7 +189,7 @@ export async function render(container, params) {
     form.mealType.addEventListener('change', () => {
       form.dataset.meal = form.mealType.value;
       if (!isNew) return;
-      const ids = new Set(defaultPeople(form.mealType.value, people));
+      const ids = new Set(defaultPeople(form.mealType.value, slot.slot_date, people));
       form.querySelectorAll('[name=personIds]').forEach(cb => { cb.checked = ids.has(cb.value); });
     });
 
@@ -261,11 +261,13 @@ function dayCard(date, daySlots, recipeById, people) {
     </section>`;
 }
 
-// 預設誰要吃：便當＝要帶便當的人；其他餐＝全家
-function defaultPeople(mealType, people) {
-  return mealType === 'bento'
-    ? people.filter(p => p.takes_bento).map(p => p.id)
-    : people.map(p => p.id);
+// 預設誰要吃：先看是不是這一餐的人（便當＝要帶便當的人），再扣掉「這個星期幾、這一餐」不在家的人
+function defaultPeople(mealType, dateISO, people) {
+  const weekday = parseISODate(dateISO).getDay();
+  return people
+    .filter(p => mealType !== 'bento' || p.takes_bento)
+    .filter(p => !p.person_meal_absences.some(a => a.weekday === weekday && a.meal_type === mealType))
+    .map(p => p.id);
 }
 
 // 這一餐的喜惡提醒（只看出席者）

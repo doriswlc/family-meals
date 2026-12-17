@@ -2,6 +2,9 @@
 import { supabase } from '../supabase.js';
 import { state } from '../auth.js';
 import { setTitle, escapeHtml, refreshApp } from '../ui.js';   // 🔄 加 refreshApp
+import { setMealPresence } from '../api/people.js';                 // 🆕
+import { MEAL_TYPES } from '../constants.js';                       // 🆕
+import { WEEKDAY, weekdayOrder } from '../dates.js';                // 🆕
 
 const LEVELS = [
   { value: 'avoid',   label: '不吃' },     // 一定要避開
@@ -23,6 +26,7 @@ export async function render(container) {
   container.addEventListener('submit', (e) => onSubmit(e, container), opts);
   container.addEventListener('click',  (e) => onClick(e, container), opts);
   container.addEventListener('toggle', onToggle, { ...opts, capture: true });
+  container.addEventListener('change', (e) => onChange(e, container), opts);   // 🆕
 
   await refresh(container);
 
@@ -36,7 +40,7 @@ async function refresh(container) {
   const [peopleRes, membersRes] = await Promise.all([
     supabase
       .from('family_people')
-      .select('id, display_name, user_id, takes_bento, heating, portion, note, person_food_rules(food, level)')
+      .select('id, display_name, user_id, takes_bento, heating, portion, note, person_food_rules(food, level), person_meal_absences(weekday, meal_type)')
       .order('sort_order')
       .order('display_name'),
     supabase
@@ -110,6 +114,7 @@ function personCard(p, roleOf) {                                   // 🔄 多�
         <select name="level">${LEVELS.map(lv => `<option value="${lv.value}">${lv.label}</option>`).join('')}</select>
         <button class="btn">加入</button>
       </form>
+      ${mealGrid(p)}
 
       ${p.user_id ? '' : `
         <button type="button" class="btn danger"
@@ -214,4 +219,40 @@ async function afterWrite({ error }, container) {
     return;
   }
   await refresh(container);   // 寫入成功 → 重新讀取 → 重畫
+}
+
+// 星期 × 餐別的勾選表；有勾＝在家吃
+function mealGrid(p) {
+  const absent = new Set(p.person_meal_absences.map(a => `${a.weekday}|${a.meal_type}`));
+  const days = weekdayOrder();
+  const meals = MEAL_TYPES.filter(m => m.value !== 'bento' || p.takes_bento);   // 不帶便當的人，沒有便當那一列
+
+  return `
+    <h3>在家用餐（取消勾選＝那一餐不在家）</h3>
+    <table class="meal-grid">
+      <tr><th></th>${days.map(d => `<th>${WEEKDAY[d]}</th>`).join('')}</tr>
+      ${meals.map(m => `
+        <tr>
+          <th>${m.label}</th>
+          ${days.map(d => `
+            <td>
+              <input type="checkbox" aria-label="${WEEKDAY[d]}${m.label}"
+                data-action="toggle-meal" data-person="${p.id}" data-weekday="${d}" data-meal="${m.value}"
+                ${absent.has(`${d}|${m.value}`) ? '' : 'checked'}>
+            </td>`).join('')}
+        </tr>`).join('')}
+    </table>`;
+}
+
+// 勾選表：樂觀更新（畫面已經先變了，只有失敗才改回來）
+async function onChange(e, container) {
+  const cb = e.target.closest('input[data-action="toggle-meal"]');
+  if (!cb) return;
+  const present = cb.checked;
+  try {
+    await setMealPresence(cb.dataset.person, Number(cb.dataset.weekday), cb.dataset.meal, present);
+  } catch (err) {
+    cb.checked = !present;
+    container.querySelector('#msg').textContent = `更新失敗：${err.message}`;
+  }
 }

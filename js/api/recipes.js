@@ -4,7 +4,7 @@ import { supabase } from '../supabase.js';
 export async function listRecipes() {
   const { data, error } = await supabase
     .from('recipes')
-    .select('id, name, servings, recipe_courses(id, name), recipe_ingredients(name)')
+    .select('id, name, servings, recipe_courses(id, name), recipe_ingredients(name, quantity, unit, category)')
     .order('name');
   if (error) throw error;
   return data;

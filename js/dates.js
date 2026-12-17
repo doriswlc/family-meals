@@ -29,7 +29,12 @@ export function startOfWeek(d) {
   return x;
 }
 
-const WEEKDAY = ['日', '一', '二', '三', '四', '五', '六'];
+export const WEEKDAY = ['日', '一', '二', '三', '四', '五', '六'];
+
+// 畫面上星期的排列順序：從 WEEK_STARTS_ON 開始，例如 [0, 1, 2, 3, 4, 5, 6]
+export function weekdayOrder() {
+  return Array.from({ length: 7 }, (_, i) => (WEEK_STARTS_ON + i) % 7);
+}
 
 // → '12/16（三）'
 export function formatDay(d) {
