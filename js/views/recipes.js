@@ -10,6 +10,7 @@ export async function render(container) {
       <input id="search" type="search" placeholder="搜尋菜名或食材，多個用空格分開" autocomplete="off">
       <a class="btn primary" href="#/recipes/new">＋ 新增</a>
       <a class="btn" href="#/recipes/import">貼上匯入</a>
+      <a class="btn" href="#/recipes/public">公版食譜</a>
     </div>
     <div id="course-bar" class="chip-bar"></div>
     <section class="card flush">
@@ -58,6 +59,7 @@ export async function render(container) {
               <strong>${escapeHtml(r.name)}</strong>
               <div class="muted meta">
                 ${r.servings} 人份${r.recipe_courses.length ? '・' + r.recipe_courses.map(c => escapeHtml(c.name)).join('、') : ''}
+                ${r.mine ? (r.is_public ? '・已公開' : '') : '・公版'}
                 ${words.length > 1 ? `・符合 ${hitsOf.get(r.id)}／${words.length}` : ''}
               </div>
             </a>

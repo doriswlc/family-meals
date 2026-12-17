@@ -2,7 +2,7 @@
 import { parseRecipeText } from '../recipe-text.js';
 import { listRecipes, saveRecipe } from '../api/recipes.js';
 import { listCourses } from '../api/courses.js';
-import { setTitle, escapeHtml } from '../ui.js';
+import { setTitle, escapeHtml, fmtQtyRange } from '../ui.js';
 
 export function render(container) {
   setTitle('貼上匯入');
@@ -88,7 +88,10 @@ function drawPreview(area, items) {
           <summary class="muted">看內容（${it.recipe.ingredients.length} 樣食材、${it.recipe.steps.length} 個步驟）</summary>
           <ul class="ing-list">
             ${it.recipe.ingredients.map(g => `
-              <li><span>${escapeHtml(g.name)}</span><span class="muted">${g.quantity ?? ''} ${escapeHtml(g.unit)}・${g.category}</span></li>`).join('')}
+            <li>
+              <span>${escapeHtml(g.name)}</span>
+              <span class="muted">${fmtQtyRange(g.quantity, g.quantity_max)} ${escapeHtml(g.unit)}・${g.category}</span>
+            </li>`).join('')}
           </ul>
           <ol class="steps">${it.recipe.steps.map(s => `<li>${escapeHtml(s)}</li>`).join('')}</ol>
           ${it.recipe.source ? `<p class="muted">來源：${escapeHtml(it.recipe.source)}</p>` : ''}

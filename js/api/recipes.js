@@ -1,25 +1,32 @@
 // js/api/recipes.js
 import { supabase } from '../supabase.js';
+import { state } from '../auth.js';
+
+// 🆕 加上兩個旗標：mine＝自己家建立的、inLibrary＝別家的公版、已加入我的食譜庫
+function withFlags(r) {
+  return { ...r, mine: r.household_id === state.household.id, inLibrary: r.recipe_library.length > 0 };
+}
 
 export async function listRecipes() {
   const { data, error } = await supabase
     .from('recipes')
-    .select('id, name, servings, recipe_courses(id, name), recipe_ingredients(name, quantity, quantity_max, unit, category)')
+    .select('id, name, servings, household_id, is_public, recipe_library(recipe_id), recipe_courses(id, name), recipe_ingredients(name, quantity, quantity_max, unit, category)')
     .order('name');
   if (error) throw error;
-  return data;
+  // RLS 會回傳「自己家的＋所有公開的」；別家的公版要加入之後才算我的
+  return data.map(withFlags).filter(r => r.mine || r.inLibrary);
 }
 
 export async function getRecipe(id) {
   const { data, error } = await supabase
     .from('recipes')
-    .select('id, name, servings, steps, source_url, recipe_courses(id, name, sort_order), recipe_ingredients(id, name, quantity, quantity_max, unit, category, sort_order)')
+    .select('id, name, servings, steps, source_url, household_id, is_public, recipe_library(recipe_id), recipe_courses(id, name, sort_order), recipe_ingredients(id, name, quantity, quantity_max, unit, category, sort_order)')
     .eq('id', id)
     .order('sort_order', { referencedTable: 'recipe_ingredients' })
     .order('sort_order', { referencedTable: 'recipe_courses' })
     .maybeSingle();
   if (error) throw error;
-  return data;   // 找不到時是 null
+  return data && withFlags(data);   // 找不到時是 null
 }
 
 export async function saveRecipe({ id = null, name, servings, steps, sourceUrl = null, courseIds, ingredients }) {
@@ -37,6 +44,35 @@ export async function saveRecipe({ id = null, name, servings, steps, sourceUrl =
 }
 
 export async function deleteRecipe(id) {
-  const { error } = await supabase.from('recipes').delete().eq('id', id);
+  // 🔄 加上 .select()：被 RLS 擋下時不會報錯，只會「刪了 0 筆」，要自己檢查
+  const { data, error } = await supabase.from('recipes').delete().eq('id', id).select('id');
+  if (error) throw error;
+  if (data.length === 0) throw new Error('沒有刪除：公開的食譜不能刪除');
+}
+
+// ── 🆕 公版 ──
+export async function listPublicRecipes() {
+  const { data, error } = await supabase.rpc('list_public_recipes');
+  if (error) throw error;
+  return data;
+}
+
+export async function setRecipePublic(id, isPublic) {
+  const { error } = await supabase.rpc('set_recipe_public', { p_id: id, p_public: isPublic });
+  if (error) throw error;
+}
+
+export async function addToLibrary(id) {
+  const { error } = await supabase.from('recipe_library').insert({ recipe_id: id });   // household_id 由資料庫預設值填
+  if (error) throw error;
+}
+
+export async function removeFromLibrary(id) {
+  const { error } = await supabase.rpc('remove_from_library', { p_recipe_id: id });
+  if (error) throw error;
+}
+
+export async function setRecipeCourses(id, courseIds) {
+  const { error } = await supabase.rpc('set_recipe_courses', { p_recipe_id: id, p_course_ids: courseIds });
   if (error) throw error;
 }
