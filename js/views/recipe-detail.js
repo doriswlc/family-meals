@@ -4,15 +4,16 @@ import { getRecipe, deleteRecipe, saveRecipe, listRevisions,
 import { listCourses } from '../api/courses.js';
 import { setTitle, escapeHtml, fmtQtyRange, refreshApp } from '../ui.js';
 import { diffSnapshots } from '../recipe-diff.js';
+import { listNotes, addNote, updateNote, deleteNote } from '../api/notes.js';
 import { state } from '../auth.js';
 
 export async function render(container, params) {
   setTitle('食譜');
 
-  let r, revisions;
+  let r, revisions, notes;
   try {
-    // 🔄 食譜和修改紀錄同時讀
-    [r, revisions] = await Promise.all([getRecipe(params.id), listRevisions(params.id)]);
+    // 🔄 食譜、修改紀錄、心得同時讀
+    [r, revisions, notes] = await Promise.all([getRecipe(params.id), listRevisions(params.id), listNotes(params.id)]);
   } catch (err) {
     container.innerHTML = `<section class="card"><p class="error">${escapeHtml(err.message)}</p></section>`;
     return;
@@ -23,6 +24,7 @@ export async function render(container, params) {
   }
 
   r.revisions = revisions;               // 還原時要用
+    r.notes = notes;                       // 編輯心得時要用
   const canEdit = r.mine || r.inLibrary; // 自家的，或加入食譜庫的公版
   setTitle(r.name);
   const steps = (r.steps ?? '').split('\n').map(s => s.trim()).filter(Boolean);   // 一行一個步驟
@@ -56,7 +58,7 @@ export async function render(container, params) {
           ? `<p><a href="${escapeHtml(r.source_url)}" target="_blank" rel="noopener noreferrer">查看原始食譜 ↗</a></p>`
           : ''}
       </section>
-
+      ${notesHtml(r, canEdit)}
       ${r.mine && r.is_public ? '<p class="muted">公開的食譜不能刪除。還沒有別家加入時，可以先取消公開再刪除。</p>' : ''}
       <div class="actions">${actionButtons(r, state.role === 'owner')}</div>
 
@@ -87,20 +89,25 @@ function statusBadges(r) {
 // 依「自家的／加入的公版／還沒加入的公版」顯示不同按鈕
 function actionButtons(r, isOwner) {
   const back = '<a class="btn" href="#/recipes">回列表</a>';
+  const fork = `<button class="btn" data-action="fork">${r.mine ? '複製一份' : '另存成我家的版本'}</button>`;   // 🆕
 
   if (r.mine) return `
     <a class="btn primary" href="#/recipes/${r.id}/edit">編輯</a>
+    ${fork}
     ${isOwner ? `<button class="btn" data-action="${r.is_public ? 'unpublish' : 'publish'}">${r.is_public ? '取消公開' : '公開成公版'}</button>` : ''}
     ${r.is_public ? '' : '<button class="btn danger" data-action="delete">刪除</button>'}
     ${back}`;
 
   if (r.inLibrary) return `
     <a class="btn primary" href="#/recipes/${r.id}/edit">編輯</a>
+    ${fork}
     <button class="btn" data-action="courses">設定分類</button>
     <button class="btn danger" data-action="remove">從我的食譜庫移除</button>
     ${back}`;
 
-  return `<button class="btn primary" data-action="add">加入我的食譜庫</button>
+  return `
+    <button class="btn primary" data-action="add">加入我的食譜庫</button>
+    ${fork}
     <a class="btn" href="#/recipes/public">回公版食譜</a>`;
 }
 
@@ -128,6 +135,32 @@ function historyHtml(r, canEdit) {
             </li>`;
         }).join('')}
       </ol>
+    </section>`;
+}
+
+// 🆕 試作心得
+function notesHtml(r, canEdit) {
+  const isMine = (n) => n.user_id === state.user.id;
+  return `
+    <section class="card">
+      <h2>試作心得${r.is_public ? ' <span class="muted">（所有家庭都看得到）</span>' : ''}</h2>
+      ${r.notes.length
+        ? `<ul class="notes">${r.notes.map(n => `
+            <li data-note="${n.id}">
+              <div class="muted">
+                ${escapeHtml(n.author_name ?? '')}（${escapeHtml(n.household_name ?? '')}）・${fmtDateTime(n.created_at)}${n.updated_at ? '・已編輯' : ''}
+              </div>
+              <p class="note-body">${escapeHtml(n.body)}</p>
+              ${isMine(n) ? `
+                <button type="button" class="btn small" data-action="edit-note">編輯</button>
+                <button type="button" class="btn small danger" data-action="delete-note">刪除</button>` : ''}
+            </li>`).join('')}</ul>`
+        : '<p class="muted">還沒有人寫心得。</p>'}
+      ${canEdit ? `
+        <div class="form">
+          <textarea id="note-body" rows="3" maxlength="1000" placeholder="做過之後的心得或調整，例如：糖放 8 克剛好"></textarea>
+          <button type="button" class="btn" data-action="add-note">送出心得</button>
+        </div>` : ''}
     </section>`;
 }
 
@@ -177,6 +210,55 @@ const ACTIONS = {
       ingredients: s.ingredients,                   // 快照的欄位名稱跟 save_recipe 收的一樣
       note: `還原成 ${when} 的版本`,
     });
+    refreshApp();
+  },
+  // 🆕 另存：用目前的內容新增一道自家的食譜，存好直接進編輯頁
+  async fork(r) {
+    const name = prompt('新食譜的名稱：', r.mine ? `${r.name}（複製）` : `${r.name}（我家版）`);
+    if (name === null) return;                     // 按了「取消」
+    if (!name.trim()) throw new Error('請填菜名');
+
+    const id = await saveRecipe({
+      id: null,                                    // null＝新增
+      name: name.trim(),
+      servings: r.servings,
+      steps: r.steps,
+      sourceUrl: r.source_url,
+      courseIds: r.recipe_courses.map(c => c.id),  // 我家的分類（還沒加入的公版是空的）
+      ingredients: r.recipe_ingredients.map(({ name, quantity, quantity_max, unit, category }) =>
+        ({ name, quantity, quantity_max, unit, category })),
+    });
+    location.hash = `#/recipes/${id}/edit`;        // 直接進編輯頁，改成自己要的樣子
+  },
+  // 🆕 試作心得
+  async 'add-note'(r, container) {
+    const body = container.querySelector('#note-body').value.trim();
+    if (!body) return;
+    await addNote(r.id, body);
+    refreshApp();
+  },
+  async 'edit-note'(r, container, btn) {
+    const li = btn.closest('li');
+    const note = r.notes.find(n => String(n.id) === li.dataset.note);
+    li.innerHTML = `
+      <textarea rows="3" maxlength="1000">${escapeHtml(note.body)}</textarea>
+      <button type="button" class="btn small primary" data-action="save-note">儲存</button>
+      <button type="button" class="btn small" data-action="cancel-note">取消</button>`;
+    li.querySelector('textarea').focus();
+  },
+  async 'save-note'(r, container, btn) {
+    const li = btn.closest('li');
+    const body = li.querySelector('textarea').value.trim();
+    if (!body) return;
+    await updateNote(li.dataset.note, body);
+    refreshApp();
+  },
+  async 'cancel-note'() {
+    refreshApp();
+  },
+  async 'delete-note'(r, container, btn) {
+    if (!confirm('確定要刪除這則心得嗎？')) return;
+    await deleteNote(btn.closest('li').dataset.note);
     refreshApp();
   },
 };

@@ -343,3 +343,8 @@ details summary { cursor: pointer; margin: 8px 0; }
 /* ── Step 9c-2：採買清單的修改提示 ── */
 .notice { border-left: 4px solid var(--c-primary); }
 .notice ul { margin: 6px 0; padding-left: 1.2em; }
+/* ── Step 9d：試作心得 ── */
+.notes { list-style: none; padding: 0; margin: 0 0 12px; }
+.notes > li { padding: 8px 0; border-bottom: 1px dashed #e5e5e5; }
+.note-body { white-space: pre-wrap; margin: 4px 0 6px; }   /* 保留換行 */
+.notes textarea, #note-body { width: 100%; }
