@@ -1,5 +1,5 @@
 // sw.js — 一定要放在網站根目錄，才能管到整個網站
-const CACHE = 'family-meals-v1';   // ① 版本名稱：改了快取策略或下面的清單時，把 v1 改成 v2
+const CACHE = 'family-meals-v2';   // ① 版本名稱：改了快取策略或下面的清單時，把 v1 改成 v2
 
 // 安裝時先存起來的檔案（app 的「外殼」）
 const PRECACHE = [
@@ -11,10 +11,11 @@ const PRECACHE = [
   'icons/icon-512.png',
   'js/main.js', 'js/router.js', 'js/auth.js', 'js/supabase.js', 'js/config.js',
   'js/ui.js', 'js/storage.js', 'js/constants.js', 'js/dates.js', 'js/unsaved.js',
-  'js/shopping.js', 'js/ingredient-names.js', 'js/food-match.js', 'js/recipe-text.js',
-  'js/api/recipes.js', 'js/api/courses.js', 'js/api/plan.js', 'js/api/people.js', 'js/api/shopping.js',
-  'js/views/home.js', 'js/views/login.js', 'js/views/onboarding.js', 'js/views/not-found.js',
-  'js/views/shopping.js', 'js/views/plan.js', 'js/views/recipes.js', 'js/views/recipe-detail.js',
+  'js/shopping.js', 'js/ingredient-category.js', 'js/ingredient-names.js', 'js/food-match.js',
+  'js/recipe-text.js', 'js/recipe-diff.js', 'js/api/recipes.js', 'js/api/courses.js', 'js/api/plan.js',
+  'js/api/people.js', 'js/api/shopping.js', 'js/views/home.js', 'js/views/login.js', 'js/views/onboarding.js',
+  'js/views/not-found.js', 'js/views/shopping.js', 'js/views/plan.js', 'js/views/public-recipes.js',
+  'js/views/recipes.js', 'js/views/recipe-detail.js',
 ];
 
 // ── 安裝：把外殼檔案存進快取 ──

@@ -1,6 +1,6 @@
 // js/views/shopping.js
 import { listSlots } from '../api/plan.js';
-import { listRecipes } from '../api/recipes.js';
+import { listRecipes, listRecentChangesByOthers } from '../api/recipes.js';
 import { listItems, replacePlanItems, addItem, setChecked, deleteItem, subscribeItems } from '../api/shopping.js';
 import { buildShoppingList } from '../shopping.js';
 import { INGREDIENT_CATEGORIES } from '../constants.js';
@@ -28,6 +28,7 @@ export async function render(container, params) {
       <a class="btn" href="#/shopping/${toISODate(addDays(weekStart, 7))}">下週 ›</a>
     </div>
     <p class="week-title">${formatDay(weekStart)} – ${formatDay(addDays(weekStart, 6))}</p>
+    <div id="changes"></div>
     <div class="actions" style="margin: 0 0 12px">
       <button id="gen-btn" class="btn primary">從菜單產生／更新</button>
     </div>
@@ -69,6 +70,7 @@ export async function render(container, params) {
     }
   };
   await reload();
+  showChanges(container.querySelector('#changes'), fromISO, toISO);   // 🆕 不用 await：提示晚一點出現沒關係
 
   // ── 從菜單產生 ──
   container.querySelector('#gen-btn').addEventListener('click', async (e) => {
@@ -182,4 +184,41 @@ function renderList(items, readonly) {
           </li>`).join('')}
       </ul>
     </section>`).join('');
+}
+
+// 🆕 本週菜單裡，最近 7 天被別家修改過的公版
+async function showChanges(el, fromISO, toISO) {
+  try {
+    const slots = await listSlots(fromISO, toISO);
+    const ids = [...new Set(slots.flatMap(s => s.recipes.map(r => r.id)))];
+    const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+    const changes = await listRecentChangesByOthers(ids, since);
+
+    // 同一道菜可能被改好幾次：已經是新 → 舊，所以每道菜只留第一筆（最新的）
+    const latest = new Map();
+    for (const c of changes) {
+      if (!latest.has(c.recipe_id)) latest.set(c.recipe_id, c);
+    }
+    if (latest.size === 0) return;
+
+    el.innerHTML = `
+      <section class="card notice">
+        <p><strong>本週菜單裡有 ${latest.size} 道公版，最近 7 天被別家修改過</strong></p>
+        <ul>
+          ${[...latest.values()].map(c => `
+            <li>
+              <a href="#/recipes/${c.recipe_id}">${escapeHtml(c.recipes?.name ?? '（食譜）')}</a>
+              <span class="muted">${fmtMonthDay(c.revised_at)} ${escapeHtml(c.editor_name ?? '')}（${escapeHtml(c.household_name ?? '')}）</span>
+            </li>`).join('')}
+        </ul>
+        <p class="muted">可以點進去看改了什麼。如果採買清單是在修改之前產生的，記得再按一次「從菜單產生／更新」。</p>
+      </section>`;
+  } catch (err) {
+    console.error(err);   // 提示只是輔助：失敗（例如離線）就不顯示，不影響採買清單
+  }
+}
+
+function fmtMonthDay(iso) {
+  const d = new Date(iso);
+  return `${d.getMonth() + 1}/${d.getDate()}`;
 }

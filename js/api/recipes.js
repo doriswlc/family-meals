@@ -29,7 +29,7 @@ export async function getRecipe(id) {
   return data && withFlags(data);   // 找不到時是 null
 }
 
-export async function saveRecipe({ id = null, name, servings, steps, sourceUrl = null, courseIds, ingredients }) {
+export async function saveRecipe({ id = null, name, servings, steps, sourceUrl = null, courseIds, ingredients, note = null }) {
   const { data, error } = await supabase.rpc('save_recipe', {
     p_id: id,
     p_name: name,
@@ -38,6 +38,7 @@ export async function saveRecipe({ id = null, name, servings, steps, sourceUrl =
     p_source_url: sourceUrl,
     p_course_ids: courseIds,
     p_ingredients: ingredients,
+    p_note: note,
   });
   if (error) throw error;
   return data;   // RPC 回傳的食譜 id
@@ -75,4 +76,28 @@ export async function removeFromLibrary(id) {
 export async function setRecipeCourses(id, courseIds) {
   const { error } = await supabase.rpc('set_recipe_courses', { p_recipe_id: id, p_course_ids: courseIds });
   if (error) throw error;
+}
+
+export async function listRevisions(recipeId) {
+  const { data, error } = await supabase
+    .from('recipe_revisions')
+    .select('id, revised_at, editor_name, household_name, note, snapshot')
+    .eq('recipe_id', recipeId)
+    .order('id', { ascending: false });   // 新 → 舊
+  if (error) throw error;
+  return data;
+}
+
+// 這幾道菜最近被「別家」改過的紀錄（新 → 舊）
+export async function listRecentChangesByOthers(recipeIds, sinceISO) {
+  if (recipeIds.length === 0) return [];
+  const { data, error } = await supabase
+    .from('recipe_revisions')
+    .select('recipe_id, revised_at, editor_name, household_name, recipes(name)')
+    .in('recipe_id', recipeIds)
+    .gte('revised_at', sinceISO)
+    .neq('household_id', state.household.id)   // 也會排除 household_id 是 null 的「開始記錄前的版本」
+    .order('id', { ascending: false });
+  if (error) throw error;
+  return data;
 }

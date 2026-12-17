@@ -32,6 +32,7 @@ export async function render(container, params) {
   container.innerHTML = `
     <form id="recipe-form">
       <p id="msg" class="error"></p>
+      ${recipe.is_public ? '<p class="warn-list">這是公版食譜：修改會影響所有加入的家庭，並留下修改紀錄（誰、什麼時候、改了什麼）。</p>' : ''}
 
       <section class="card form">
         <label>菜名 <input name="name" required value="${escapeHtml(recipe.name)}" placeholder="例：番茄炒蛋"></label>

@@ -335,3 +335,11 @@ details summary { cursor: pointer; margin: 8px 0; }
 .public-row { display: flex; align-items: center; gap: 8px; padding-right: 12px; }
 .public-row > a { flex: 1; min-width: 0; }
 .btn.small { padding: 4px 10px; font-size: 0.85rem; white-space: nowrap; }
+/* ── Step 9c：修改紀錄 ── */
+.history { list-style: none; padding: 0; margin: 0; }
+.history > li { padding: 10px 0; border-bottom: 1px dashed #e5e5e5; }
+.history > li:last-child { border-bottom: 0; }
+.history ul { margin: 4px 0 6px; padding-left: 1.2em; font-size: 0.9rem; }
+/* ── Step 9c-2：採買清單的修改提示 ── */
+.notice { border-left: 4px solid var(--c-primary); }
+.notice ul { margin: 6px 0; padding-left: 1.2em; }
