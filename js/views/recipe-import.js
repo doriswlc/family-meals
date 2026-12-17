@@ -58,6 +58,7 @@ function prepare(recipe, names, courseByName) {
     recipe,
     courseIds,
     problems,
+    warnings: recipe.warnings,   // 🆕
     blocking: !recipe.name || recipe.ingredients.length === 0,   // 缺這些就不能匯入
     duplicate: names.has(recipe.name),
   };
@@ -65,7 +66,10 @@ function prepare(recipe, names, courseByName) {
 
 function drawPreview(area, items) {
   area.innerHTML = `
-    <p class="muted">共 ${items.length} 道。勾選要匯入的食譜（同名的預設不勾，請自己決定）。</p>
+    <p class="muted">
+      共 ${items.length} 道，其中 ${items.filter(it => it.warnings.length).length} 道有內容要檢查。
+      勾選要匯入的食譜（同名的預設不勾，請自己決定）。
+    </p>
     ${items.map((it, i) => `
       <section class="card">
         <label class="import-head">
@@ -74,10 +78,12 @@ function drawPreview(area, items) {
           <strong>${escapeHtml(it.recipe.name || '（沒有菜名）')}</strong>
           <span class="badge">${it.recipe.servings} 人份</span>
           ${it.duplicate ? '<span class="badge warn">已有同名食譜</span>' : ''}
-          ${it.problems.length ? `<span class="badge warn">${it.problems.length} 個提醒</span>` : ''}
+          ${it.problems.length ? `<span class="badge warn">格式 ${it.problems.length}</span>` : ''}
+          ${it.warnings.length ? `<span class="badge warn">要檢查 ${it.warnings.length}</span>` : ''}
           <span class="import-status" data-index="${i}"></span>
         </label>
         ${it.problems.length ? `<ul class="error">${it.problems.map(p => `<li>${escapeHtml(p)}</li>`).join('')}</ul>` : ''}
+        ${it.warnings.length ? `<ul class="warn-list">${it.warnings.map(w => `<li>${escapeHtml(w)}</li>`).join('')}</ul>` : ''}
         <details>
           <summary class="muted">看內容（${it.recipe.ingredients.length} 樣食材、${it.recipe.steps.length} 個步驟）</summary>
           <ul class="ing-list">

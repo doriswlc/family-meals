@@ -1,6 +1,6 @@
 // js/views/recipe-detail.js
 import { getRecipe, deleteRecipe } from '../api/recipes.js';
-import { setTitle, escapeHtml, fmtQty } from '../ui.js';
+import { setTitle, escapeHtml, fmtQtyRange } from '../ui.js';
 
 export async function render(container, params) {
   setTitle('食譜');
@@ -33,7 +33,7 @@ export async function render(container, params) {
         ? `<ul class="ing-list">${r.recipe_ingredients.map(i => `
             <li>
               <span>${escapeHtml(i.name)}</span>
-              <span class="muted">${fmtQty(i.quantity)} ${escapeHtml(i.unit ?? '')}</span>
+              <span class="muted">${fmtQtyRange(i.quantity, i.quantity_max)} ${escapeHtml(i.unit ?? '')}</span>
             </li>`).join('')}</ul>`
         : '<p class="muted">還沒有食材</p>'}
     </section>

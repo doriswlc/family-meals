@@ -4,7 +4,7 @@ import { supabase } from '../supabase.js';
 export async function listRecipes() {
   const { data, error } = await supabase
     .from('recipes')
-    .select('id, name, servings, recipe_courses(id, name), recipe_ingredients(name, quantity, unit, category)')
+    .select('id, name, servings, recipe_courses(id, name), recipe_ingredients(name, quantity, quantity_max, unit, category)')
     .order('name');
   if (error) throw error;
   return data;
@@ -13,7 +13,7 @@ export async function listRecipes() {
 export async function getRecipe(id) {
   const { data, error } = await supabase
     .from('recipes')
-    .select('id, name, servings, steps, source_url, recipe_courses(id, name, sort_order), recipe_ingredients(id, name, quantity, unit, category, sort_order)')
+    .select('id, name, servings, steps, source_url, recipe_courses(id, name, sort_order), recipe_ingredients(id, name, quantity, quantity_max, unit, category, sort_order)')
     .eq('id', id)
     .order('sort_order', { referencedTable: 'recipe_ingredients' })
     .order('sort_order', { referencedTable: 'recipe_courses' })

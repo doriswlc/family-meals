@@ -36,7 +36,8 @@ export function buildShoppingList(slots, recipeById) {
         const unit = ing.unit ?? '';
         const key = `${name}|${unit}`;
         const item = totals.get(key) ?? { name, unit, category: ing.category, quantity: null };
-        if (ing.quantity != null) item.quantity = (item.quantity ?? 0) + ing.quantity * mult;
+        const q = ing.quantity_max ?? ing.quantity;    // 🆕 有區間就用上限（買得夠）
+        if (q != null) item.quantity = (item.quantity ?? 0) + q * mult;
         totals.set(key, item);
       }
     }

@@ -1,6 +1,5 @@
 // js/ui.js
 export const $ = (selector, root = document) => root.querySelector(selector);
-
 // 把使用者輸入的文字放進 innerHTML 之前，一定要先跳脫
 export function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, ch => ({
@@ -14,8 +13,11 @@ export function setTitle(text) {
 }
 
 export const refreshApp = () => window.dispatchEvent(new Event('app:refresh'));   // 🆕
-
 // 1.50 → '1.5'、3 → '3'、null → ''
 export function fmtQty(q) {
   return q == null ? '' : String(Number(q));
+}
+// 1, 2 → '1～2'；沒有上限就跟 fmtQty 一樣
+export function fmtQtyRange(q, max) {
+  return max == null ? fmtQty(q) : `${fmtQty(q)}～${fmtQty(max)}`;
 }

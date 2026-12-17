@@ -95,7 +95,12 @@ export async function render(container, params) {
     btn.disabled = true;
 
     try {
-      const id = await saveRecipe({ id: recipe.id, ...readForm(form) });   // 🔄
+      const data = readForm(form);
+      const bad = data.ingredients.find(i =>
+        i.quantity_max != null && !(i.quantity != null && i.quantity_max > i.quantity));
+      if (bad) throw new Error(`「${bad.name}」的區間要填「最少～最多」，而且最多要比最少大`);
+
+      const id = await saveRecipe({ id: recipe.id, ...data });
       saved = true;                                                        // 🔄 取代 dirty = false
       location.hash = `#/recipes/${id}`;
     } catch (err) {
@@ -111,6 +116,7 @@ function ingRow(ing) {
     <div class="ing-row">
       <input name="ingName" placeholder="食材" value="${escapeHtml(ing.name ?? '')}">
       <input name="ingQty" type="number" step="any" min="0" inputmode="decimal" placeholder="數量" value="${ing.quantity ?? ''}">
+      <input name="ingMax" type="number" step="any" min="0" inputmode="decimal" placeholder="～最多" value="${ing.quantity_max ?? ''}">
       <input name="ingUnit" placeholder="單位" value="${escapeHtml(ing.unit ?? '')}">
       <select name="ingCat">
         ${INGREDIENT_CATEGORIES.map(c => `<option ${c === (ing.category ?? '其他') ? 'selected' : ''}>${c}</option>`).join('')}
@@ -136,6 +142,7 @@ function readForm(form) {
 function collectIngredients(f) {
   const names = f.getAll('ingName');
   const qtys  = f.getAll('ingQty');
+  const maxes = f.getAll('ingMax');   // 🆕
   const units = f.getAll('ingUnit');
   const cats  = f.getAll('ingCat');
 
@@ -143,6 +150,7 @@ function collectIngredients(f) {
     .map((name, i) => ({
       name: name.trim(),
       quantity: qtys[i] === '' ? null : Number(qtys[i]),
+      quantity_max: maxes[i] === '' ? null : Number(maxes[i]),   // 🆕 key 名稱要跟 SQL 的 e->>'quantity_max' 一樣
       unit: units[i].trim(),
       category: cats[i],
     }))
