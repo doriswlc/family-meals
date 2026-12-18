@@ -28,6 +28,7 @@ export function parseRecipeText(text) {
 function parseBlock(block) {
   const recipe = { name: '', servings: 2, courseNames: [], ingredients: [], steps: [], source: '', problems: [], warnings: [] };
   let section = null;   // ② 目前讀到哪一段
+  let group = null;     // 🆕 目前在哪一個分組（【中種】）
 
   for (const raw of block.split('\n')) {
     const line = raw.trim();
@@ -59,7 +60,13 @@ function parseBlock(block) {
 
     // 不是標題行：依照目前所在的段落決定這一行是什麼
     if (section === '食材') {
+      const g = line.match(/^【(.+?)】$/);   // 🆕 單獨一行的【組名】
+      if (g) {
+        group = g[1].trim();
+        continue;
+      }
       const ing = parseIngredient(line, recipe.problems);
+      ing.group_name = group;                // 🆕
       recipe.ingredients.push(ing);
       recipe.warnings.push(...checkIngredient(ing));   // 🆕
     }
@@ -94,7 +101,7 @@ function parseIngredient(line, problems) {
     category,
   };
 
-  m = left.match(/^(.+?)\s*(少許|適量)$/);
+  m = left.match(/^(.+?)\s*(少許|適量|全部)$/);   // 🔄 「全部」＝前面階段的成品整份用掉
   if (m) return { name: m[1].trim(), quantity: null, quantity_max: null, unit: m[2], category };
 
   problems.push(`看不懂「${left}」的數量，整行當成食材名稱`);

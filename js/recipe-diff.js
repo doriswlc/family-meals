@@ -22,12 +22,15 @@ export function diffSnapshots(prev, next) {
 
   const before = keyed(prev.ingredients);
   const after = keyed(next.ingredients);
+  let regrouped = 0;                                   // 🆕
   for (const [key, i] of after) {
     const old = before.get(key);
     if (!old) out.push(`新增「${i.name}」${qtyText(i)}`);
     else if (qtyText(old) !== qtyText(i)) out.push(`「${i.name}」由 ${qtyText(old)} 改成 ${qtyText(i)}`);
     else if (old.category !== i.category) out.push(`「${i.name}」的分類由「${old.category}」改成「${i.category}」`);
+    if (old && (old.group_name ?? null) !== (i.group_name ?? null)) regrouped++;   // 🆕 舊快照沒有這個 key，?? null 補成 null
   }
+  if (regrouped) out.push(`調整了 ${regrouped} 樣食材的分組`);   // 🆕
   for (const [key, old] of before) {
     if (!after.has(key)) out.push(`移除「${old.name}」`);
   }

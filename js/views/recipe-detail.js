@@ -1,6 +1,7 @@
 // js/views/recipe-detail.js
 import { getRecipe, deleteRecipe, saveRecipe, listRevisions,
          setRecipePublic, addToLibrary, removeFromLibrary, setRecipeCourses } from '../api/recipes.js';
+import { buildStages } from '../ingredient-groups.js';
 import { listCourses } from '../api/courses.js';
 import { setTitle, escapeHtml, fmtQtyRange, refreshApp } from '../ui.js';
 import { diffSnapshots } from '../recipe-diff.js';
@@ -27,7 +28,6 @@ export async function render(container, params) {
     r.notes = notes;                       // 編輯心得時要用
   const canEdit = r.mine || r.inLibrary; // 自家的，或加入食譜庫的公版
   setTitle(r.name);
-  const steps = (r.steps ?? '').split('\n').map(s => s.trim()).filter(Boolean);   // 一行一個步驟
 
   // 🔄 整頁包在 .recipe-page 裡：監聽器掛在它上面，換頁時跟著一起消失
   container.innerHTML = `
@@ -38,26 +38,10 @@ export async function render(container, params) {
         ${r.recipe_courses.length ? `<p class="tag-line">${r.recipe_courses.map(c => `<span class="chip">${escapeHtml(c.name)}</span>`).join('')}</p>` : ''}
       </section>
 
-      <section class="card">
-        <h2>食材</h2>
-        ${r.recipe_ingredients.length
-          ? `<ul class="ing-list">${r.recipe_ingredients.map(i => `
-              <li>
-                <span>${escapeHtml(i.name)}</span>
-                <span class="muted">${fmtQtyRange(i.quantity, i.quantity_max)} ${escapeHtml(i.unit ?? '')}</span>
-              </li>`).join('')}</ul>`
-          : '<p class="muted">還沒有食材</p>'}
-      </section>
-
-      <section class="card">
-        <h2>做法</h2>
-        ${steps.length
-          ? `<ol class="steps">${steps.map(s => `<li>${escapeHtml(s)}</li>`).join('')}</ol>`
-          : '<p class="muted">還沒有做法</p>'}
-        ${isSafeUrl(r.source_url)
-          ? `<p><a href="${escapeHtml(r.source_url)}" target="_blank" rel="noopener noreferrer">查看原始食譜 ↗</a></p>`
-          : ''}
-      </section>
+      ${bodyHtml(r)}
+      ${isSafeUrl(r.source_url)
+        ? `<p><a href="${escapeHtml(r.source_url)}" target="_blank" rel="noopener noreferrer">查看原始食譜 ↗</a></p>`
+        : ''}
       ${notesHtml(r, canEdit)}
       ${r.mine && r.is_public ? '<p class="muted">公開的食譜不能刪除。還沒有別家加入時，可以先取消公開再刪除。</p>' : ''}
       <div class="actions">${actionButtons(r, state.role === 'owner')}</div>
@@ -79,6 +63,62 @@ export async function render(container, params) {
     }
   });
 }
+
+// 有分階段：每個階段一張卡片（材料＋步驟）；沒有：維持原本「食材」「做法」兩張卡片
+function bodyHtml(r) {
+  const stages = buildStages(r.recipe_ingredients, r.steps);
+  const staged = stages.some(s => s.title !== null);
+
+  if (!staged) {
+    const s = stages[0] ?? { ingredients: [], steps: [] };
+    return `
+      <section class="card"><h2>食材</h2>${ingListHtml(s.ingredients) || '<p class="muted">還沒有食材</p>'}</section>
+      <section class="card"><h2>做法</h2>${stepListHtml(s.steps) || '<p class="muted">還沒有做法</p>'}</section>`;
+  }
+
+  let n = 0;
+  const earlier = new Map();   // 🆕 前面的階段：名稱 → 第幾（國字）
+  return stages.map(s => {
+    const html = `
+      <section class="card stage">
+        <h2>${s.title === null ? '準備' : `${zhNum(++n)}、${escapeHtml(s.title)}`}</h2>
+        ${ingListHtml(s.ingredients, earlier)}
+        ${s.ingredients.length && s.steps.length ? '<hr class="stage-sep">' : ''}
+        ${stepListHtml(s.steps)}
+      </section>`;
+    if (s.title !== null) earlier.set(s.title, zhNum(n));   // 畫完這一張，才把自己加進「前面的階段」
+    return html;
+  }).join('');
+}
+
+// 🆕 earlier：前面有哪些階段。「免採買」而且名稱是前面的階段 → 是成品
+function ingListHtml(ings, earlier = new Map()) {
+  if (!ings.length) return '';
+  return `<ul class="ing-list">${ings.map(i => {
+    const qty = `${fmtQtyRange(i.quantity, i.quantity_max)} ${escapeHtml(i.unit ?? '')}`;
+    if (i.category === '免採買' && earlier.has(i.name)) {
+      return `
+        <li class="product">
+          <span>↳ ${escapeHtml(i.name)}<span class="muted">（第${earlier.get(i.name)}階段的成品）</span></span>
+          <span class="muted">${qty}</span>
+        </li>`;
+    }
+    return `
+      <li>
+        <span>${escapeHtml(i.name)}</span>
+        <span class="muted">${qty}</span>
+      </li>`;
+  }).join('')}</ul>`;
+}
+
+// 每個階段各自一個 <ol>，編號自然從 1 開始
+function stepListHtml(steps) {
+  if (!steps.length) return '';
+  return `<ol class="steps">${steps.map(s => `<li>${escapeHtml(s)}</li>`).join('')}</ol>`;
+}
+
+const ZH_NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+const zhNum = (n) => ZH_NUM[n - 1] ?? String(n);   // 超過十個階段就用阿拉伯數字
 
 // 名稱旁的狀態標示
 function statusBadges(r) {
@@ -225,8 +265,8 @@ const ACTIONS = {
       steps: r.steps,
       sourceUrl: r.source_url,
       courseIds: r.recipe_courses.map(c => c.id),  // 我家的分類（還沒加入的公版是空的）
-      ingredients: r.recipe_ingredients.map(({ name, quantity, quantity_max, unit, category }) =>
-        ({ name, quantity, quantity_max, unit, category })),
+      ingredients: r.recipe_ingredients.map(({ name, quantity, quantity_max, unit, category, group_name }) =>
+        ({ name, quantity, quantity_max, unit, category, group_name })),
     });
     location.hash = `#/recipes/${id}/edit`;        // 直接進編輯頁，改成自己要的樣子
   },

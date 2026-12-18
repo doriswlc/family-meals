@@ -348,3 +348,15 @@ details summary { cursor: pointer; margin: 8px 0; }
 .notes > li { padding: 8px 0; border-bottom: 1px dashed #e5e5e5; }
 .note-body { white-space: pre-wrap; margin: 4px 0 6px; }   /* 保留換行 */
 .notes textarea, #note-body { width: 100%; }
+/* ── Step 10：食材分組 ── */
+.ing-group { font-weight: 600; color: var(--c-primary-text); padding-top: 10px; }
+.ing-group:first-child { padding-top: 0; }
+.stage-sep { border: 0; border-top: 1px dashed #e5e5e5; margin: 8px 0; }
+/* ── Step 11：階段式表單 ── */
+.stage-edit h3 { font-size: 0.95rem; margin: 10px 0 4px; }
+.stage-head { display: flex; gap: 6px; align-items: center; }
+.stage-head input { flex: 1; font-weight: 600; }
+.row-actions { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 10px; }
+.ing-list .product .muted:first-child { margin-left: 4px; }
+.stage-edit label { display: grid; gap: 4px; margin-top: 8px; font-size: 0.9rem; color: var(--c-muted); }
+.stage-edit textarea { width: 100%; min-height: 7em; }
