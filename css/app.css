@@ -370,5 +370,16 @@ details summary { cursor: pointer; margin: 8px 0; }
 .sub-ask .actions { margin: 6px 0; justify-content: flex-start; }
 .link-btn { background: none; border: none; padding: 0; font: inherit; color: var(--c-primary-text); text-decoration: underline; cursor: pointer; }
 /* ── Step 13a：煮菜模式（離螢幕比較遠，字放大） ── */
-.cooking .steps,
-.cooking .ing-list { font-size: 1.15em; line-height: 1.7; }
+.recipe-page.cooking :is(.steps, .ing-list) li { font-size: 1.25rem; line-height: 1.8; }
+
+#cooking-bar {
+  position: fixed; left: 12px; right: 12px;
+  bottom: calc(72px + env(safe-area-inset-bottom));   /* 在分頁列上面；被擋住就調這個數字 */
+  z-index: 20;
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 12px; border-radius: 12px;
+  background: var(--c-primary); color: var(--c-on-primary);
+  box-shadow: 0 2px 8px rgb(0 0 0 / .2);
+}
+#cooking-bar[hidden] { display: none; }
+#cooking-bar a { flex: 1; color: inherit; font-weight: bold; text-decoration: none; }

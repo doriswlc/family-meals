@@ -1,29 +1,33 @@
 // js/wake-lock.js
-// 煮菜模式：請手機不要自動關螢幕（Screen Wake Lock API）
+// 煮菜模式：螢幕不關＋記住正在煮哪一道（換頁、重畫都不會中斷）
+import { escapeHtml } from './ui.js';
 
 let lock = null;      // 瀏覽器給的「鎖」；系統放掉時會變回 null
-let wanted = false;   // 使用者有沒有開煮菜模式
+let cooking = null;   // 🔄 正在煮的食譜 { id, name }；null＝沒開煮菜模式（取代原本的 wanted）
 
 export const wakeLockSupported = 'wakeLock' in navigator;
 
-export function isScreenKeptOn() {
-  return wanted;
+export function cookingRecipe() {
+  return cooking;
 }
 
-export async function keepScreenOn() {
-  wanted = true;
+export async function startCooking(recipe) {
+  const prev = cooking;
+  cooking = { id: recipe.id, name: recipe.name };   // 換煮另一道也可以：直接換掉
   try {
     await acquire();
   } catch (err) {
-    wanted = false;   // 要不到（例如手機省電模式）：當作沒開
+    cooking = prev;   // 要不到：恢復原狀
     throw new Error(`沒辦法讓螢幕保持開著：${err.message}`);
   }
+  drawBar();
 }
 
-export function releaseScreen() {
-  wanted = false;
+export function stopCooking() {
+  cooking = null;
   lock?.release();
   lock = null;
+  drawBar();
 }
 
 async function acquire() {
@@ -32,9 +36,31 @@ async function acquire() {
   lock.addEventListener('release', () => { lock = null; });   // 切到別的 App 時，系統會自動放掉
 }
 
-// 切回這個頁面時，如果還在煮菜模式，就再要一次
+// 切回這個 App 時，如果還在煮，就再要一次
 document.addEventListener('visibilitychange', () => {
-  if (wanted && document.visibilityState === 'visible') {
+  if (cooking && document.visibilityState === 'visible') {
     acquire().catch(console.error);
   }
 });
+
+// 🆕 畫面下方的小條：在其他頁面也看得到正在煮什麼，點一下回到食譜
+function drawBar() {
+  let bar = document.querySelector('#cooking-bar');
+  if (!cooking) {
+    bar?.remove();
+    return;
+  }
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'cooking-bar';
+    bar.addEventListener('click', (e) => {
+      if (e.target.closest('[data-stop]')) stopCooking();
+    });
+    document.body.append(bar);
+  }
+  bar.innerHTML = `
+    <a href="#/recipes/${cooking.id}">🍳 正在煮：${escapeHtml(cooking.name)}</a>
+    <button type="button" class="btn small" data-stop>結束</button>`;
+  bar.hidden = location.hash === `#/recipes/${cooking.id}`;   // 就在這道食譜頁時不用顯示
+}
+window.addEventListener('hashchange', drawBar);
