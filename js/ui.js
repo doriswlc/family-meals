@@ -9,7 +9,7 @@ export function escapeHtml(value) {
 
 export function setTitle(text) {
   $('#page-title').textContent = text;
-  document.title = `${text}｜家庭飲食`;
+  document.title = `${text}｜在家好好吃`;
 }
 
 export const refreshApp = () => window.dispatchEvent(new Event('app:refresh'));   // 🆕
