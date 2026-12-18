@@ -17,8 +17,24 @@ export function neededServings(slot) {
 }
 
 // 一週的餐 → 採買清單
-export function buildShoppingList(slots, recipeById) {
+// 🆕 extraIds：要一起採買的自製食材（各做一份）
+export function buildShoppingList(slots, recipeById, extraIds = []) {
   const totals = new Map();   // ② key：「名稱|單位」
+
+  // 🆕 把一道食譜的材料乘上倍數，加進 totals（原本迴圈最裡面那段，抽出來共用）
+  const addRecipe = (recipe, mult) => {
+    for (const ing of recipe.recipe_ingredients) {
+      if (ing.category === '免採買') continue;         // Step 5c 定下的規則
+
+      const name = canonicalName(ing.name);
+      const unit = ing.unit ?? '';
+      const key = `${name}|${unit}`;
+      const item = totals.get(key) ?? { name, unit, category: ing.category, quantity: null };
+      const q = ing.quantity_max ?? ing.quantity;      // 有區間就用上限（買得夠）
+      if (q != null) item.quantity = (item.quantity ?? 0) + q * mult;
+      totals.set(key, item);
+    }
+  };
 
   for (const slot of slots) {
     const needed = neededServings(slot);
@@ -26,25 +42,44 @@ export function buildShoppingList(slots, recipeById) {
 
     for (const { id } of slot.recipes) {
       const recipe = recipeById.get(id);
-      if (!recipe) continue;
-      const mult = needed / recipe.servings;            // 份量倍數（Step 6b 算過的同一個公式）
-
-      for (const ing of recipe.recipe_ingredients) {
-        if (ing.category === '免採買') continue;         // Step 5c 定下的規則
-
-        const name = canonicalName(ing.name);
-        const unit = ing.unit ?? '';
-        const key = `${name}|${unit}`;
-        const item = totals.get(key) ?? { name, unit, category: ing.category, quantity: null };
-        const q = ing.quantity_max ?? ing.quantity;    // 🆕 有區間就用上限（買得夠）
-        if (q != null) item.quantity = (item.quantity ?? 0) + q * mult;
-        totals.set(key, item);
-      }
+      if (recipe) addRecipe(recipe, needed / recipe.servings);   // 份量倍數（Step 6b 的公式）
     }
+  }
+
+  for (const id of extraIds) {                         // 🆕 自製食材：倍數 1＝做一份（你選的 1.A）
+    const recipe = recipeById.get(id);
+    if (recipe) addRecipe(recipe, 1);
   }
 
   return [...totals.values()].map(i => ({
     ...i,
     quantity: i.quantity == null ? null : roundUp(i.quantity, i.unit),   // ③ 加總完才進位
   }));
+}
+// 🆕 本週用到哪些自製食材，各自怎麼處理
+// menuIds：本週菜單的食譜 id
+// decide(id)：true＝加入採買清單、false＝不需要列入、undefined＝還沒決定
+// 回傳 [{ id, name, usedBy: Set(哪幾道菜用到), add }]
+export function collectSubs(menuIds, recipeById, decide) {
+  const menu = new Set(menuIds);
+  const found = new Map();
+  const queue = menuIds.map(id => recipeById.get(id)).filter(Boolean);
+
+  while (queue.length > 0) {
+    const recipe = queue.shift();
+    for (const ing of recipe.recipe_ingredients) {
+      const id = ing.sub_recipe_id;
+      if (!id || menu.has(id)) continue;             // 不是自製食材，或已經排進菜單：不用提醒
+
+      let sub = found.get(id);
+      if (!sub) {                                    // 第一次遇到
+        const r = recipeById.get(id);
+        sub = { id, name: r?.name ?? ing.name, usedBy: new Set(), add: decide(id) };
+        found.set(id, sub);
+        if (sub.add === true && r) queue.push(r);    // 要做它 → 它用到的自製食材也要檢查
+      }
+      sub.usedBy.add(recipe.name);
+    }
+  }
+  return [...found.values()];
 }

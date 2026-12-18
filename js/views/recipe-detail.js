@@ -7,6 +7,7 @@ import { setTitle, escapeHtml, fmtQtyRange, refreshApp } from '../ui.js';
 import { diffSnapshots } from '../recipe-diff.js';
 import { listNotes, addNote, updateNote, deleteNote } from '../api/notes.js';
 import { state } from '../auth.js';
+import { wakeLockSupported, keepScreenOn, releaseScreen, isScreenKeptOn } from '../wake-lock.js';   // 🆕
 
 export async function render(container, params) {
   setTitle('食譜');
@@ -36,6 +37,7 @@ export async function render(container, params) {
         <h2>${escapeHtml(r.name)}</h2>
         <p class="muted">${r.servings} 人份 ${statusBadges(r)}</p>
         ${r.recipe_courses.length ? `<p class="tag-line">${r.recipe_courses.map(c => `<span class="chip">${escapeHtml(c.name)}</span>`).join('')}</p>` : ''}
+        ${wakeLockSupported ? '<button type="button" class="btn" data-action="cook">🍳 煮菜模式</button>' : ''}
       </section>
 
       ${bodyHtml(r)}
@@ -62,6 +64,8 @@ export async function render(container, params) {
       btn.disabled = false;
     }
   });
+
+  return () => releaseScreen();   // 🆕 離開這一頁：螢幕恢復會自動關
 }
 
 // 有分階段：每個階段一張卡片（材料＋步驟）；沒有：維持原本「食材」「做法」兩張卡片
@@ -213,6 +217,16 @@ function notesHtml(r, canEdit) {
 
 // 每個按鈕要做的事
 const ACTIONS = {
+  // 🆕 煮菜模式：開／關切換
+  async cook(r, container, btn) {
+    if (isScreenKeptOn()) releaseScreen();
+    else await keepScreenOn();
+
+    const on = isScreenKeptOn();
+    btn.classList.toggle('primary', on);
+    btn.textContent = on ? '🍳 煮菜模式：螢幕不會關' : '🍳 煮菜模式';
+    container.querySelector('.recipe-page').classList.toggle('cooking', on);
+  },
   async delete(r) {
     if (!confirm(`確定要刪除「${r.name}」嗎？\n菜單裡用到這道菜的地方也會一起移除。`)) return;
     await deleteRecipe(r.id);

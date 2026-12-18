@@ -10,7 +10,7 @@ const PRECACHE = [
   'icons/icon-192.png',
   'icons/icon-512.png',
   'js/main.js', 'js/router.js', 'js/auth.js', 'js/supabase.js', 'js/config.js', 'js/shopping.js',
-  'js/ui.js', 'js/storage.js', 'js/constants.js', 'js/dates.js', 'js/unsaved.js',
+  'js/ui.js', 'js/storage.js', 'js/constants.js', 'js/dates.js', 'js/unsaved.js', '/js/wake-lock.js',
   'js/ingredient-category.js', 'js/ingredient-groups.js', 'js/ingredient-names.js', 'js/food-match.js',
   'js/recipe-text.js', 'js/recipe-diff.js', 'js/api/recipes.js', 'js/api/courses.js',
   'js/api/notes.js', 'js/api/plan.js', 'js/api/people.js', 'js/api/shopping.js', 'js/views/home.js',
