@@ -360,3 +360,8 @@ details summary { cursor: pointer; margin: 8px 0; }
 .ing-list .product .muted:first-child { margin-left: 4px; }
 .stage-edit label { display: grid; gap: 4px; margin-top: 8px; font-size: 0.9rem; color: var(--c-muted); }
 .stage-edit textarea { width: 100%; min-height: 7em; }
+/* ── Step 12：自製食材 ── */
+.sub-row [name="ingName"] { background: var(--c-primary-soft); }
+#sub-dialog { max-width: 480px; width: calc(100% - 32px); }
+#sub-dialog input[type="search"] { width: 100%; margin: 8px 0; }
+.sub-list { list-style: none; padding: 0; margin: 8px 0; display: flex; flex-wrap: wrap; gap: 6px; max-height: 50vh; overflow: auto; }

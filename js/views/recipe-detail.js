@@ -96,6 +96,13 @@ function ingListHtml(ings, earlier = new Map()) {
   if (!ings.length) return '';
   return `<ul class="ing-list">${ings.map(i => {
     const qty = `${fmtQtyRange(i.quantity, i.quantity_max)} ${escapeHtml(i.unit ?? '')}`;
+    if (i.sub_recipe_id) {                           // 🆕 先判斷（認 id，不認名稱）
+      return `
+        <li class="product">
+          <span><a href="#/recipes/${i.sub_recipe_id}">${escapeHtml(i.name)}</a><span class="muted">（自製食材）</span></span>
+          <span class="muted">${qty}</span>
+        </li>`;
+    }
     if (i.category === '免採買' && earlier.has(i.name)) {
       return `
         <li class="product">
@@ -212,7 +219,9 @@ const ACTIONS = {
     location.hash = '#/recipes';
   },
   async publish(r) {
-    if (!confirm('公開之後，所有家庭都看得到這道食譜，也可以加入他們的食譜庫並修改（會留下紀錄）。\n有家庭加入之後，就不能取消公開，也不能刪除。\n\n確定要公開嗎？')) return;
+    const subs = r.recipe_ingredients.filter(i => i.sub_recipe_id).map(i => `「${i.name}」`);
+    const subNote = subs.length ? `\n這道菜用到的自製食材 ${subs.join('、')}，還沒公開的會一起公開。\n` : '';
+    if (!confirm(`公開之後，所有家庭都看得到這道食譜，也可以加入他們的食譜庫並修改（會留下紀錄）。\n有家庭加入之後，就不能取消公開，也不能刪除。\n${subNote}\n確定要公開嗎？`)) return;
     await setRecipePublic(r.id, true);
     refreshApp();
   },
@@ -265,8 +274,8 @@ const ACTIONS = {
       steps: r.steps,
       sourceUrl: r.source_url,
       courseIds: r.recipe_courses.map(c => c.id),  // 我家的分類（還沒加入的公版是空的）
-      ingredients: r.recipe_ingredients.map(({ name, quantity, quantity_max, unit, category, group_name }) =>
-        ({ name, quantity, quantity_max, unit, category, group_name })),
+      ingredients: r.recipe_ingredients.map(({ name, quantity, quantity_max, unit, category, group_name, sub_recipe_id }) =>
+        ({ name, quantity, quantity_max, unit, category, group_name, sub_recipe_id })),
     });
     location.hash = `#/recipes/${id}/edit`;        // 直接進編輯頁，改成自己要的樣子
   },

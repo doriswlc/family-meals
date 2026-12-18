@@ -20,7 +20,7 @@ export async function listRecipes() {
 export async function getRecipe(id) {
   const { data, error } = await supabase
     .from('recipes')
-    .select('id, name, servings, steps, source_url, household_id, is_public, recipe_library(recipe_id), recipe_courses(id, name, sort_order), recipe_ingredients!recipe_ingredients_recipe_id_fkey(id, name, quantity, quantity_max, unit, category, group_name, sort_order)')
+    .select('id, name, servings, steps, source_url, household_id, is_public, recipe_library(recipe_id), recipe_courses(id, name, sort_order), recipe_ingredients!recipe_ingredients_recipe_id_fkey(id, name, quantity, quantity_max, unit, category, group_name, sub_recipe_id, sort_order)')
     .eq('id', id)
     .order('sort_order', { referencedTable: 'recipe_ingredients' })
     .order('sort_order', { referencedTable: 'recipe_courses' })

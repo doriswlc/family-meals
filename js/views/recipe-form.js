@@ -64,6 +64,7 @@ export async function render(container, params) {
       <div id="stages">${stages.map(stageHtml).join('')}</div>
       <datalist id="stage-names">${STAGE_NAMES.map(n => `<option value="${n}">`).join('')}</datalist>
       <datalist id="ing-names">${suggestions.map(s => `<option value="${escapeHtml(s.name)}">`).join('')}</datalist>
+      <dialog id="sub-dialog" class="card"></dialog>
       <p class="muted">需要等一段時間（發酵、醃漬），或可以分開準備（醃料、醬汁）時，就加一個階段。</p>
       <button type="button" class="btn" data-action="add-stage">＋ 加一個階段</button>
 
@@ -113,6 +114,9 @@ export async function render(container, params) {
       case 'add-product':
         addProductRow(section);
         break;
+      case 'add-sub':
+        addSubRow(section);
+        break;
     }
   });
 
@@ -130,6 +134,15 @@ export async function render(container, params) {
     if (cat.value === '其他') cat.value = hit?.category ?? guessCategory(name);   // 沒用過的名稱就用猜的
     if (!unit.value.trim() && hit?.unit) unit.value = hit.unit;
   });
+
+  // 🆕 選一道自製食材，加在這一區的最後面（名稱跟著那道食譜、分類免採買，數量自己填）
+  async function addSubRow(section) {
+    const sub = await pickSubRecipe(form.querySelector('#sub-dialog'), allRecipes, recipe.id);
+    if (!sub) return;
+    const list = section.querySelector('.ing-list');
+    list.insertAdjacentHTML('beforeend', ingRow({ name: sub.name, sub_recipe_id: sub.id, category: '免採買' }));
+    list.lastElementChild.querySelector('[name="ingQty"]').focus();
+  }
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -173,6 +186,7 @@ function stageHtml(s) {
       <div class="ing-list">${s.ingredients.map(ingRow).join('')}</div>
       <div class="row-actions">
         <button type="button" class="btn small" data-action="add-ing">＋ 加一列食材</button>
+        <button type="button" class="btn small" data-action="add-sub">＋ 使用自製食材</button>
         ${titled ? '<button type="button" class="btn small" data-action="add-product">＋ 使用前面階段的成品</button>' : ''}
       </div>
       <label>做法（一行一個步驟）
@@ -182,9 +196,12 @@ function stageHtml(s) {
 }
 
 function ingRow(ing) {
+  const sub = ing.sub_recipe_id ?? '';   // 🆕 有值＝自製食材
   return `
-    <div class="ing-row">
-      <input name="ingName" list="ing-names" placeholder="食材" value="${escapeHtml(ing.name ?? '')}">
+    <div class="ing-row${sub ? ' sub-row' : ''}">
+      <input name="ingName" ${sub ? 'readonly title="自製食材：名稱跟著那道食譜"' : 'list="ing-names"'}
+        placeholder="食材" value="${escapeHtml(ing.name ?? '')}">
+      <input type="hidden" name="ingSub" value="${sub}">
       <input name="ingQty" type="number" step="any" min="0" inputmode="decimal" placeholder="數量" value="${ing.quantity ?? ''}">
       <input name="ingMax" type="number" step="any" min="0" inputmode="decimal" placeholder="～最多" value="${ing.quantity_max ?? ''}">
       <input name="ingUnit" placeholder="單位" value="${escapeHtml(ing.unit ?? '')}">
@@ -250,10 +267,52 @@ function readStages(stagesEl) {
           quantity_max: val(row, 'ingMax') === '' ? null : Number(val(row, 'ingMax')),
           unit: val(row, 'ingUnit').trim(),
           category: val(row, 'ingCat'),
+          sub_recipe_id: val(row, 'ingSub') || null,   // 🆕
         }))
         .filter(ing => ing.name !== ''),                       // 沒填名稱的空白列略過
       steps: sec.querySelector('[name="stageSteps"]').value
         .split('\n').map(s => s.trim()).filter(Boolean),
     };
+  });
+}
+// 🆕 挑一道自製食材：回傳選到的食譜，取消就回傳 null
+// 預設只列「自製食材」分類（有的話），可以切換成全部；不能選自己
+function pickSubRecipe(dlg, allRecipes, selfId) {
+  const candidates = allRecipes.filter(r => r.id !== selfId);
+  const isHomemade = (r) => r.recipe_courses.some(c => c.name === '自製食材');
+
+  dlg.innerHTML = `
+    <h2>使用自製食材</h2>
+    <input type="search" placeholder="搜尋菜名">
+    <label class="pick">
+      <input type="checkbox" ${candidates.some(isHomemade) ? 'checked' : ''}> 只列出「自製食材」分類
+    </label>
+    <ul class="sub-list"></ul>
+    <div class="actions"><button type="button" class="btn" data-close>取消</button></div>`;
+
+  const draw = () => {
+    const word = dlg.querySelector('input[type="search"]').value.trim();
+    const onlyHomemade = dlg.querySelector('input[type="checkbox"]').checked;
+    const shown = candidates.filter(r => (!onlyHomemade || isHomemade(r)) && (!word || r.name.includes(word)));
+    dlg.querySelector('.sub-list').innerHTML = shown.length
+      ? shown.map(r => `<li><button type="button" class="btn small" data-pick="${r.id}">${escapeHtml(r.name)}</button></li>`).join('')
+      : '<li class="muted">沒有符合的食譜</li>';
+  };
+
+  return new Promise((resolve) => {
+    dlg.oninput = draw;                               // 打字、勾選都重畫清單
+    dlg.onclick = (e) => {
+      const pick = e.target.closest('[data-pick]');
+      if (pick) {
+        dlg.close();
+        resolve(candidates.find(r => r.id === pick.dataset.pick));
+      } else if (e.target.closest('[data-close]')) {
+        dlg.close();
+        resolve(null);
+      }
+    };
+    dlg.oncancel = () => resolve(null);               // 按 Esc 關掉
+    draw();
+    dlg.showModal();
   });
 }
