@@ -10,7 +10,7 @@ function withFlags(r) {
 export async function listRecipes() {
   const { data, error } = await supabase
     .from('recipes')
-    .select('id, name, servings, household_id, is_public, recipe_library(recipe_id), recipe_courses(id, name), recipe_ingredients(name, quantity, quantity_max, unit, category)')
+    .select('id, name, servings, household_id, is_public, recipe_library(recipe_id), recipe_courses(id, name), recipe_ingredients!recipe_ingredients_recipe_id_fkey(name, quantity, quantity_max, unit, category)')
     .order('name');
   if (error) throw error;
   // RLS 會回傳「自己家的＋所有公開的」；別家的公版要加入之後才算我的
@@ -20,7 +20,7 @@ export async function listRecipes() {
 export async function getRecipe(id) {
   const { data, error } = await supabase
     .from('recipes')
-    .select('id, name, servings, steps, source_url, household_id, is_public, recipe_library(recipe_id), recipe_courses(id, name, sort_order), recipe_ingredients(id, name, quantity, quantity_max, unit, category, group_name, sort_order)')
+    .select('id, name, servings, steps, source_url, household_id, is_public, recipe_library(recipe_id), recipe_courses(id, name, sort_order), recipe_ingredients!recipe_ingredients_recipe_id_fkey(id, name, quantity, quantity_max, unit, category, group_name, sort_order)')
     .eq('id', id)
     .order('sort_order', { referencedTable: 'recipe_ingredients' })
     .order('sort_order', { referencedTable: 'recipe_courses' })
