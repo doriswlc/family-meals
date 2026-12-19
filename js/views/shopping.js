@@ -4,11 +4,13 @@ import { listRecentChangesByOthers } from '../api/recipes.js';
 import { saveSubChoice, clearSubChoice } from '../api/sub-choices.js';
 import { listItems, replacePlanItems, addItem, setChecked, deleteItem, subscribeItems } from '../api/shopping.js';
 import { buildShoppingList } from '../shopping.js';
-import { INGREDIENT_CATEGORIES } from '../constants.js';
+import { INGREDIENT_CATEGORIES, STORAGE_TYPES } from '../constants.js';
+import { stockItems, listStoragePrefs } from '../api/inventory.js';   // 🆕 14b
 import { toISODate, parseISODate, addDays, startOfWeek, formatDay } from '../dates.js';
-import { setTitle, escapeHtml, fmtQty } from '../ui.js';
+import { setTitle, escapeHtml, fmtQty, shopTabs } from '../ui.js';
 import { state } from '../auth.js';                   // 🆕
 import { readJSON, writeJSON } from '../storage.js';  // 🆕
+import { loadWeekData } from '../week-data.js';   // 🆕
 
 export async function render(container, params) {
   setTitle('採買');
@@ -23,6 +25,7 @@ export async function render(container, params) {
   const toISO = toISODate(addDays(weekStart, 6));
 
   container.innerHTML = `
+    ${shopTabs('list')}
     <div class="week-nav">
       <a class="btn" href="#/shopping/${toISODate(addDays(weekStart, -7))}">‹ 上週</a>
       <a class="btn" href="#/shopping">本週</a>
@@ -33,6 +36,8 @@ export async function render(container, params) {
     <div id="subs"></div>
     <div class="actions" style="margin: 0 0 12px">
       <button id="gen-btn" class="btn primary">從菜單產生／更新</button>
+      <button id="stock-btn" class="btn" hidden>📦 整理入庫</button>
+      <dialog id="stock-in-dialog" class="card"></dialog>
     </div>
     <p id="msg" class="muted"></p>
     <div id="list"><p class="muted">載入中…</p></div>
@@ -52,7 +57,13 @@ export async function render(container, params) {
   const listEl = container.querySelector('#list');
   const msgEl = container.querySelector('#msg');
   let items = [];
-
+  // 🆕 14b：有「已勾選、還沒整理」的項目，才顯示整理入庫（離線時不能入庫）
+  const stockBtn = container.querySelector('#stock-btn');
+  const updateStockBtn = (readonly) => {
+    const n = items.filter(i => i.is_checked && !i.stocked).length;
+    stockBtn.hidden = readonly || n === 0;
+    stockBtn.textContent = `📦 整理入庫（${n}）`;
+  };
   const cacheKey = `family-meals:shopping:${state.household.id}:${fromISO}`;   // 🆕 哪一家、哪一週
 
   const reload = async () => {
@@ -60,6 +71,7 @@ export async function render(container, params) {
       items = await listItems(fromISO);
       writeJSON(cacheKey, items);                // 🆕 讀到了就存一份
       listEl.innerHTML = renderList(items, false);
+      updateStockBtn(false);   // 🆕
     } catch (err) {
       const cached = readJSON(cacheKey);         // 🆕 讀不到：改用上次存的
       if (!cached) {
@@ -69,6 +81,7 @@ export async function render(container, params) {
       items = cached;
       msgEl.textContent = '目前離線，顯示的是上次讀取的清單，暫時不能勾選。';
       listEl.innerHTML = renderList(items, true);
+      updateStockBtn(true);    // 🆕 離線：隱藏
     }
   };
   await reload();
@@ -182,6 +195,50 @@ export async function render(container, params) {
     }
   });
 
+  // ── 🆕 14b：整理入庫 ──
+  const stockDlg = container.querySelector('#stock-in-dialog');
+
+  stockBtn.addEventListener('click', async () => {
+    stockBtn.disabled = true;
+    try {
+      const prefs = await listStoragePrefs();
+      openStockIn(items.filter(i => i.is_checked && !i.stocked), prefs);
+    } catch (err) {
+      msgEl.textContent = err.message;
+    }
+    stockBtn.disabled = false;
+  });
+
+  function openStockIn(list, prefs) {
+    stockDlg.innerHTML = stockInHtml(list, prefs);
+    const form = stockDlg.querySelector('form');
+    form.querySelector('[data-close]').addEventListener('click', () => stockDlg.close());
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const val = (li, name) => li.querySelector(`[name="${name}"]`).value.trim();
+      const rows = [...form.querySelectorAll('li[data-id]')].map(li => ({
+        id: li.dataset.id,
+        name: li.dataset.name,
+        quantity: val(li, 'qty') === '' ? null : Number(val(li, 'qty')),
+        unit: val(li, 'unit') || null,
+        storage: val(li, 'storage'),
+      }));
+      e.submitter.disabled = true;
+      try {
+        const count = await stockItems(rows);
+        stockDlg.close();
+        msgEl.textContent = `已放進庫存 ${count} 項，可以到「庫存」查看。`;
+        await reload();
+      } catch (err) {
+        form.querySelector('.error').textContent = err.message;
+        e.submitter.disabled = false;
+      }
+    });
+
+    stockDlg.showModal();
+  }
+
   // ── ② 即時同步：家人勾選、新增時，自動重新讀取 ──
   let timer = null;
   const unsubscribe = subscribeItems(fromISO, () => {
@@ -220,6 +277,7 @@ function renderList(items, readonly) {
               <input type="checkbox" data-id="${i.id}" ${i.is_checked ? 'checked' : ''} ${readonly ? 'disabled' : ''}>
               <span class="shop-name">${escapeHtml(i.name)}</span>
               <span class="muted">${fmtQty(i.quantity)} ${escapeHtml(i.unit ?? '')}</span>
+              ${i.stocked ? '<span class="badge">已入庫</span>' : ''}
             </label>
             ${i.source === 'manual' && !readonly
               ? `<button type="button" class="chip-x" data-delete="${i.id}" aria-label="刪除">×</button>`
@@ -227,6 +285,46 @@ function renderList(items, readonly) {
           </li>`).join('')}
       </ul>
     </section>`).join('');
+}
+
+// 🆕 14b：整理入庫
+const STOCK_CHOICES = [...STORAGE_TYPES, { value: 'none', label: '不入庫' }];
+const STORAGE_GUESS = { '肉類': 'freezer', '海鮮': 'freezer', '乾貨': 'pantry', '調味料': 'pantry' };
+
+// 預設放哪裡：上次的習慣 → 依分類猜 → 手動加的「其他」（例如衛生紙）不入庫 → 冷藏
+function guessStorage(item, prefs) {
+  return prefs.get(item.name)
+    ?? STORAGE_GUESS[item.category]
+    ?? (item.source === 'manual' && item.category === '其他' ? 'none' : 'fridge');
+}
+
+function stockInHtml(list, prefs) {
+  return `
+    <form class="form">
+      <h2>整理入庫</h2>
+      <p class="muted">買回來的東西放哪裡？數量可以改成實際買的，例如「2 盒」。</p>
+      <ul class="stock-in-list">
+        ${list.map(i => {
+          const chosen = guessStorage(i, prefs);
+          return `
+            <li data-id="${i.id}" data-name="${escapeHtml(i.name)}">
+              <strong>${escapeHtml(i.name)}</strong>${prefs.has(i.name) ? ' <span class="muted">（照上次）</span>' : ''}
+              <div class="stock-in-row">
+                <input name="qty" type="number" step="any" min="0" inputmode="decimal" placeholder="數量" value="${i.quantity ?? ''}">
+                <input name="unit" placeholder="單位" value="${escapeHtml(i.unit ?? '')}">
+                <select name="storage">
+                  ${STOCK_CHOICES.map(s => `<option value="${s.value}" ${s.value === chosen ? 'selected' : ''}>${s.label}</option>`).join('')}
+                </select>
+              </div>
+            </li>`;
+        }).join('')}
+      </ul>
+      <p class="error"></p>
+      <div class="actions">
+        <button class="btn primary">入庫</button>
+        <button type="button" class="btn" data-close>取消</button>
+      </div>
+    </form>`;
 }
 
 // 🆕 自製食材提醒：還沒決定的給兩個按鈕；決定過的留一行小字，可以修改

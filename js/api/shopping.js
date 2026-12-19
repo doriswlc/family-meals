@@ -5,7 +5,7 @@ import { state } from '../auth.js';
 export async function listItems(weekStartISO) {
   const { data, error } = await supabase
     .from('shopping_items')
-    .select('id, name, quantity, unit, category, source, is_checked')
+    .select('id, name, quantity, unit, category, source, is_checked, stocked')
     .eq('week_start', weekStartISO)
     .order('name');
   if (error) throw error;

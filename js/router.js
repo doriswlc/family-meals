@@ -15,6 +15,7 @@ const routes = [
   ['/plan',             () => import('./views/plan.js')],
   ['/plan/:week',       () => import('./views/plan.js')],   // 🆕 某一週（該週週日的日期）
   ['/shopping',         () => import('./views/shopping.js')],
+  ['/shopping/stock',   () => import('./views/inventory.js')],  // 🆕 一定要在 /shopping/:week 前面
   ['/shopping/:week',   () => import('./views/shopping.js')],   // 🆕
   ['/family',           () => import('./views/family.js')],
   ['/courses',          () => import('./views/courses.js')],   // 🆕

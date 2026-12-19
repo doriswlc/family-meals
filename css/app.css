@@ -405,3 +405,20 @@ details summary { cursor: pointer; margin: 8px 0; }
 .prep-field { border: 1px solid #eee; border-radius: 8px; padding: 6px 10px; }
 .weekday-picks { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .todo-list { list-style: none; padding: 0; margin: 4px 0 12px; display: grid; gap: 8px; }
+/* ── Step 14a：庫存 ── */
+.seg-tabs { display: flex; gap: 4px; padding: 4px; margin: 0 0 12px; background: #eee; border-radius: 10px; }
+.seg-tabs a { flex: 1; text-align: center; padding: 6px; border-radius: 8px; color: inherit; text-decoration: none; }
+.seg-tabs a.active { background: #fff; font-weight: bold; box-shadow: 0 1px 3px rgb(0 0 0 / .15); }
+.stock-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.stock-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.stock-name { flex: 1; font-weight: bold; }
+.stock-age { font-size: .85rem; }
+.stock-actions { display: flex; gap: 4px; }
+#stock-dialog { max-width: 420px; width: calc(100% - 32px); }
+/* ── Step 14b：整理入庫 ── */
+.btn[hidden] { display: none; }
+#stock-in-dialog { max-width: 480px; width: calc(100% - 32px); }
+.stock-in-list { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 10px; max-height: 60vh; overflow: auto; }
+.stock-in-row { display: flex; gap: 6px; margin-top: 4px; }
+.stock-in-row [name="qty"] { width: 5em; }
+.stock-in-row [name="unit"] { width: 4em; }

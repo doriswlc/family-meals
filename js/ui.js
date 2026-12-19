@@ -21,3 +21,11 @@ export function fmtQty(q) {
 export function fmtQtyRange(q, max) {
   return max == null ? fmtQty(q) : `${fmtQty(q)}～${fmtQty(max)}`;
 }
+// 🆕 Step 14：採買頁的「採買清單／庫存」切換列
+export function shopTabs(active) {
+  return `
+    <nav class="seg-tabs">
+      <a href="#/shopping" class="${active === 'list' ? 'active' : ''}">採買清單</a>
+      <a href="#/shopping/stock" class="${active === 'stock' ? 'active' : ''}">庫存</a>
+    </nav>`;
+}

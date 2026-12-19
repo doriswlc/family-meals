@@ -12,7 +12,7 @@ const PRECACHE = [
   'js/main.js', 'js/router.js', 'js/auth.js', 'js/supabase.js', 'js/config.js', 'js/shopping.js',
   'js/ui.js', 'js/storage.js', 'js/constants.js', 'js/dates.js', 'js/unsaved.js', 'js/wake-lock.js',
   'js/ingredient-category.js', 'js/ingredient-groups.js', 'js/ingredient-names.js', 'js/food-match.js',
-  'js/presence.js', 'js/bento-prep.js',
+  'js/presence.js', 'js/bento-prep.js','js/views/inventory.js', 'js/api/inventory.js',
   'js/recipe-text.js', 'js/recipe-diff.js', 'js/api/recipes.js', 'js/api/courses.js', 'js/week-data.js',
   'js/api/notes.js', 'js/api/plan.js', 'js/api/people.js', 'js/api/shopping.js', 'js/views/home.js',
   'js/views/login.js', 'js/views/onboarding.js', 'js/views/not-found.js', 'js/views/shopping.js',

@@ -14,3 +14,9 @@ export const MEAL_TYPES = [
 ];
 // 常用的階段名（表單的建議清單；也可以自己打別的）
 export const STAGE_NAMES = ['中種', '湯種', '波蘭種', '主麵糰', '內餡', '裝飾', '整型', '醃料', '醬汁', '麵糊', '烹調'];
+// 🆕 Step 14：保存方式（顯示順序：冷凍、冷藏、常溫）
+export const STORAGE_TYPES = [
+  { value: 'freezer', label: '冷凍' },
+  { value: 'fridge',  label: '冷藏' },
+  { value: 'pantry',  label: '常溫' },
+];

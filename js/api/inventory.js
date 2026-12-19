@@ -1,0 +1,45 @@
+// js/api/inventory.js
+import { supabase } from '../supabase.js';
+
+// 舊的在前面（先用舊的）
+export async function listInventory() {
+  const { data, error } = await supabase
+    .from('inventory_items')
+    .select('id, name, quantity, unit, storage, added_at')
+    .order('added_at')
+    .order('name');
+  if (error) throw error;
+  return data;
+}
+
+// id 是 null＝新增，有值＝修改
+export async function saveInventoryItem({ id, name, quantity, unit, storage, added_at }) {
+  const row = { name, quantity, unit, storage, added_at };
+  const query = id
+    ? supabase.from('inventory_items').update(row).eq('id', id).select('id')
+    : supabase.from('inventory_items').insert(row).select('id');
+  const { data, error } = await query;
+  if (error) throw error;
+  if (data.length === 0) throw new Error('找不到這一項，可能已經被家人刪掉了');
+}
+
+// 「用完了」＝刪除
+export async function deleteInventoryItem(id) {
+  const { data, error } = await supabase.from('inventory_items').delete().eq('id', id).select('id');
+  if (error) throw error;
+  if (data.length === 0) throw new Error('找不到這一項，可能已經被家人刪掉了');
+}
+
+// 🆕 14b：每種東西上次怎麼放 → Map（名稱 → 'freezer'／'fridge'／'pantry'／'none'）
+export async function listStoragePrefs() {
+  const { data, error } = await supabase.from('storage_prefs').select('name, storage');
+  if (error) throw error;
+  return new Map(data.map(p => [p.name, p.storage]));
+}
+
+// 🆕 14b：整理入庫，回傳放進庫存幾項
+export async function stockItems(rows) {
+  const { data, error } = await supabase.rpc('stock_items', { p_items: rows });
+  if (error) throw error;
+  return data;
+}
