@@ -1,9 +1,9 @@
 // js/views/shopping.js
 import { listSlots } from '../api/plan.js';
-import { listRecipes, getRecipe, listRecentChangesByOthers } from '../api/recipes.js';
-import { listSubDecisions, saveSubChoice, clearSubChoice } from '../api/sub-choices.js';   // 🆕
+import { listRecentChangesByOthers } from '../api/recipes.js';
+import { saveSubChoice, clearSubChoice } from '../api/sub-choices.js';
 import { listItems, replacePlanItems, addItem, setChecked, deleteItem, subscribeItems } from '../api/shopping.js';
-import { buildShoppingList, collectSubs } from '../shopping.js';
+import { buildShoppingList } from '../shopping.js';
 import { INGREDIENT_CATEGORIES } from '../constants.js';
 import { toISODate, parseISODate, addDays, startOfWeek, formatDay } from '../dates.js';
 import { setTitle, escapeHtml, fmtQty } from '../ui.js';
@@ -74,28 +74,7 @@ export async function render(container, params) {
   await reload();
   showChanges(container.querySelector('#changes'), fromISO, toISO);   // 🆕 不用 await：提示晚一點出現沒關係
 
-  // 🆕 讀本週菜單、食譜、自製食材的選擇，算出本週用到的自製食材
-  const loadWeek = async () => {
-    const [slots, recipes, decisions] = await Promise.all([
-      listSlots(fromISO, toISO), listRecipes(), listSubDecisions(fromISO)]);
-    const recipeById = new Map(recipes.map(r => [r.id, r]));
-    const menuIds = [...new Set(slots.flatMap(s => s.recipes.map(r => r.id)))];
-    const decide = (id) => decisions.week.get(id) ?? decisions.remembered.get(id);   // 這週的優先
-
-    // 要加入的自製食材如果不在我的食譜庫（例如公版用到、別家的自製食材），補讀它的材料再算一次
-    const tried = new Set();
-    let subs = collectSubs(menuIds, recipeById, decide);
-    for (;;) {
-      const missing = subs.filter(s => s.add === true && !recipeById.has(s.id) && !tried.has(s.id));
-      if (missing.length === 0) break;
-      for (const s of missing) {
-        tried.add(s.id);
-        try { recipeById.set(s.id, await getRecipe(s.id)); } catch { /* 讀不到就略過 */ }
-      }
-      subs = collectSubs(menuIds, recipeById, decide);
-    }
-    return { slots, recipeById, subs, decisions };
-  };
+  const loadWeek = () => loadWeekData(fromISO, toISO);   // 🔄 搬到 week-data.js，首頁也會用
 
   // ── 從菜單產生（🔄 抽成函式：選了自製食材之後也要用）──
   const generate = async () => {

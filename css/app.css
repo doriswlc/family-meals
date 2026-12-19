@@ -1,13 +1,13 @@
 :root {
-  --c-primary: #facc15;        /* 底色用：標題列、按鈕 */
+  --c-primary: #e08a3c;        /* 底色用：標題列、按鈕 */
   --c-on-primary: #422006;     /* 🆕 放在主色上面的字（深棕色，取代白字） */
-  --c-primary-text: #facc15;   /* 🆕 當文字色用（在白底上要夠深） */
-  --c-primary-soft: #fef9c3;   /* 🆕 主色的淡色版，給標籤底色用 */
-  --c-bg: #fefce8;             /* 頁面背景，帶一點主色的色調 */
+  --c-primary-text: #a85518;   /* 🆕 當文字色用（在白底上要夠深） */
+  --c-primary-soft: #fdeeda;   /* 🆕 主色的淡色版，給標籤底色用 */
+  --c-bg: #fff8ee;             /* 頁面背景，帶一點主色的色調 */
   --c-card: #ffffff;
-  --c-text: #292524;
-  --c-muted: #78716c;
-  --c-border: #e7e5e4;
+  --c-text: #4a3428;
+  --c-muted: #86644c;
+  --c-border: #f3e2cd;
   --tab-h: 64px;
 }
 
@@ -383,3 +383,12 @@ details summary { cursor: pointer; margin: 8px 0; }
 }
 #cooking-bar[hidden] { display: none; }
 #cooking-bar a { flex: 1; color: inherit; font-weight: bold; text-decoration: none; }
+/* ── Step 13b：首頁 ── */
+.quick-links { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 12px; }
+.quick-links .btn { text-align: center; }
+.overview, .today-list, .my-week { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.today-list li { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: baseline; }
+.meal-tag { font-weight: bold; }
+.my-week li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 8px; border-radius: 8px; }
+.my-week li.today { background: var(--c-primary-soft); font-weight: bold; }
+.section-title { font-size: 1rem; margin: 24px 4px 8px; opacity: .7; }
