@@ -10,6 +10,9 @@ import { loadWeekData } from '../week-data.js';             // 🆕
 import { MEAL_TYPES } from '../constants.js';               // 🆕
 import { toISODate, parseISODate, addDays, startOfWeek, formatDay } from '../dates.js';
 import { bentoTasks } from '../bento-prep.js';   // 🆕 13d
+import { thawList } from '../thaw.js';                     // 🆕 14c
+import { listRecipes } from '../api/recipes.js';           // 🆕 14c
+import { listInventory } from '../api/inventory.js';       // 🆕 14c
 
 const MEAL_LABEL = Object.fromEntries(MEAL_TYPES.map(m => [m.value, m.label]));   // 'bento' → '便當'
 const MEAL_ORDER = Object.fromEntries(MEAL_TYPES.map((m, i) => [m.value, i]));
@@ -42,6 +45,7 @@ export function render(container) {
           <a class="btn" href="#/shopping">採買清單</a>
         </div>
         <div id="todo"></div>
+        <div id="thaw"></div>
         <ul id="overview" class="overview"><li class="muted">載入中…</li></ul>
       </section>` : ''}
 
@@ -112,6 +116,7 @@ export function render(container) {
 
   if (isOwner) showOverview(container.querySelector('#overview'), fromISO, toISO, weekStart, todayISO);
   if (isOwner) showTodo(container.querySelector('#todo'), today, todayISO);   // 🆕 13d
+  if (isOwner) showThaw(container.querySelector('#thaw'), today, todayISO);   // 🆕 14c
 
   // ── 以下跟原本一樣 ──
   container.querySelector('#copy-btn').addEventListener('click', async (e) => {
@@ -211,6 +216,38 @@ async function showTodo(el, today, todayISO) {
           </div>
           <div class="muted">
             ${t.names.map(escapeHtml).join('、')}${t.extra ? `${t.names.length ? '，' : ''}另外多做 ${t.extra} 盒` : ''}（${t.boxes} 盒）
+          </div>
+        </li>`).join('')}</ul>`;
+  } catch (err) {
+    console.error(err);   // 輔助資訊：失敗就不顯示
+  }
+}
+
+// 🆕 14c：今天要移到冷藏解凍的食材
+async function showThaw(el, today, todayISO) {
+  try {
+    // 便當最多提前 7 天做，再往前一天解凍，所以讀到 8 天後
+    const [slots, people, recipes, stock] = await Promise.all([
+      listSlots(toISODate(addDays(today, 1)), toISODate(addDays(today, 8))),
+      listPeople(),
+      listRecipes(),
+      listInventory(),
+    ]);
+    const list = thawList(
+      slots, people,
+      new Map(recipes.map(r => [r.id, r])),
+      stock.filter(i => i.storage === 'freezer'),
+      todayISO);
+    if (list.length === 0) return;                      // 今天不用解凍：這區不顯示
+
+    el.innerHTML = `
+      <h3>🧊 今天要移到冷藏解凍</h3>
+      <ul class="todo-list">${list.map(t => `
+        <li>
+          <div><strong>${escapeHtml(t.name)}</strong></div>
+          <div class="muted">${t.uses.map(u => `
+            ${formatDay(parseISODate(u.slot.slot_date))} ${MEAL_LABEL[u.slot.meal_type]}：${escapeHtml(u.recipeName)}
+            ${u.who.length ? `（${u.who.map(escapeHtml).join('、')}）` : ''}`).join('<br>')}
           </div>
         </li>`).join('')}</ul>`;
   } catch (err) {
