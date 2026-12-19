@@ -392,3 +392,11 @@ details summary { cursor: pointer; margin: 8px 0; }
 .my-week li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 8px; border-radius: 8px; }
 .my-week li.today { background: var(--c-primary-soft); font-weight: bold; }
 .section-title { font-size: 1rem; margin: 24px 4px 8px; opacity: .7; }
+/* ── Step 13c：登記在不在家 ── */
+.meal-chips { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+.meal-chip { border: 1px solid #ddd; background: #fff; border-radius: 999px; padding: 2px 10px; font: inherit; font-size: .9rem; cursor: pointer; }
+.meal-chip.on { background: var(--c-primary); color: var(--c-on-primary); }
+.meal-chip.off { color: #999; text-decoration: line-through; }
+.meal-chip.planned { border: 2px solid var(--c-primary-text); }
+.meal-chip:disabled { opacity: .5; cursor: default; }
+.my-week li { align-items: center; }

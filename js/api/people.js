@@ -20,3 +20,25 @@ export async function setMealPresence(personId, weekday, mealType, present) {
   const { error } = await query;
   if (error) throw error;
 }
+
+// 🆕 一段日期內的指定日期登記
+export async function listOverrides(fromISO, toISO) {
+  const { data, error } = await supabase
+    .from('person_meal_overrides')
+    .select('person_id, meal_date, meal_type, present')
+    .gte('meal_date', fromISO)
+    .lte('meal_date', toISO);
+  if (error) throw error;
+  return data;
+}
+
+// 🆕 登記某天某餐在不在家；已經排好的餐，出席者會跟著改
+export async function setPresenceOnDate(personId, dateISO, mealType, present) {
+  const { error } = await supabase.rpc('set_meal_presence_on_date', {
+    p_person_id: personId,
+    p_date: dateISO,
+    p_meal_type: mealType,
+    p_present: present,
+  });
+  if (error) throw error;
+}

@@ -3,7 +3,8 @@ import { findConflicts, conflictText } from '../food-match.js';   // 🆕
 import { listSlots, saveSlot, deleteSlot } from '../api/plan.js';
 import { listRecipes } from '../api/recipes.js';
 import { listCourses } from '../api/courses.js';
-import { listPeople } from '../api/people.js';
+import { listPeople, listOverrides } from '../api/people.js';
+import { isPresent } from '../presence.js';   // 🆕
 import { MEAL_TYPES } from '../constants.js';
 import { toISODate, parseISODate, addDays, startOfWeek, formatDay } from '../dates.js';
 import { setTitle, escapeHtml } from '../ui.js';
@@ -39,10 +40,10 @@ export async function render(container, params) {
   const dialog = container.querySelector('#slot-dialog');
 
   // ── 讀取資料：4 件事同時做 ──
-  let slots, recipes, courses, people;
+  let slots, recipes, courses, people, overrides;
   try {
-    [slots, recipes, courses, people] = await Promise.all([
-      listSlots(fromISO, toISO), listRecipes(), listCourses(), listPeople(),
+    [slots, recipes, courses, people, overrides] = await Promise.all([
+      listSlots(fromISO, toISO), listRecipes(), listCourses(), listPeople(), listOverrides(fromISO, toISO),
     ]);
   } catch (err) {
     weekEl.innerHTML = `<p class="error">${escapeHtml(err.message)}</p>`;
@@ -74,7 +75,7 @@ export async function render(container, params) {
     const isNew = !slot.id;
     const mealType = slot.meal_type ?? 'dinner';
     const chosen = new Set((slot.recipes ?? []).map(r => r.id));                 // ② 選了哪些菜
-    const present = new Set(slot.personIds ?? defaultPeople(mealType, slot.slot_date, people));
+    const present = new Set(slot.personIds ?? defaultPeople(mealType, slot.slot_date, people, overrides));
 
     dialog.innerHTML = `
       <form id="slot-form" class="form slot-form" data-meal="${mealType}">
@@ -189,7 +190,7 @@ export async function render(container, params) {
     form.mealType.addEventListener('change', () => {
       form.dataset.meal = form.mealType.value;
       if (!isNew) return;
-      const ids = new Set(defaultPeople(form.mealType.value, slot.slot_date, people));
+      const ids = new Set(defaultPeople(form.mealType.value, slot.slot_date, people, overrides));
       form.querySelectorAll('[name=personIds]').forEach(cb => { cb.checked = ids.has(cb.value); });
     });
 
@@ -261,13 +262,9 @@ function dayCard(date, daySlots, recipeById, people) {
     </section>`;
 }
 
-// 預設誰要吃：先看是不是這一餐的人（便當＝要帶便當的人），再扣掉「這個星期幾、這一餐」不在家的人
-function defaultPeople(mealType, dateISO, people) {
-  const weekday = parseISODate(dateISO).getDay();
-  return people
-    .filter(p => mealType !== 'bento' || p.takes_bento)
-    .filter(p => !p.person_meal_absences.some(a => a.weekday === weekday && a.meal_type === mealType))
-    .map(p => p.id);
+// 預設誰要吃：規則在 presence.js（便當只算要帶便當的人 → 指定日期登記 → 每週規則）
+function defaultPeople(mealType, dateISO, people, overrides) {
+  return people.filter(p => isPresent(p, dateISO, mealType, overrides)).map(p => p.id);
 }
 
 // 這一餐的喜惡提醒（只看出席者）

@@ -4,6 +4,8 @@ import { setTitle, escapeHtml, refreshApp } from '../ui.js';
 import { supabase } from '../supabase.js';
 import { listSlots } from '../api/plan.js';                 // 🆕
 import { listItems } from '../api/shopping.js';             // 🆕
+import { listPeople, listOverrides, setPresenceOnDate } from '../api/people.js';   // 🆕 13c
+import { isPresent } from '../presence.js';                                        // 🆕 13c
 import { loadWeekData } from '../week-data.js';             // 🆕
 import { MEAL_TYPES } from '../constants.js';               // 🆕
 import { toISODate, addDays, startOfWeek, formatDay } from '../dates.js';   // 🆕
@@ -75,14 +77,36 @@ export function render(container) {
   // ② 再填資料：不 await，每一區各自載入、各自處理失敗
   const todayEl = container.querySelector('#today');
   const myWeekEl = container.querySelector('#my-week');
-  listSlots(fromISO, toISO)
-    .then(slots => {
+
+  // 🔄 抽成函式：登記之後要重讀
+  const loadMine = async () => {
+    try {
+      const [slots, people, overrides] = await Promise.all([
+        listSlots(fromISO, toISO), listPeople(), listOverrides(fromISO, toISO)]);
+      const me = people.find(p => p.id === state.me?.id);
       todayEl.innerHTML = todayHtml(slots.filter(s => s.slot_date === todayISO));
-      myWeekEl.innerHTML = myWeekHtml(slots, weekStart, todayISO);
-    })
-    .catch(err => {
+      myWeekEl.innerHTML = me
+        ? myWeekHtml(slots, me, overrides, weekStart, todayISO)
+        : '<p class="muted">找不到你的家人資料。</p>';
+    } catch (err) {
       todayEl.innerHTML = myWeekEl.innerHTML = `<p class="muted">讀取失敗：${escapeHtml(err.message)}</p>`;
-    });
+    }
+  };
+  loadMine();
+
+  // 🆕 點一下切換在家／不在家
+  myWeekEl.addEventListener('click', async (e) => {
+    const chip = e.target.closest('button[data-meal]');
+    if (!chip) return;
+    chip.disabled = true;
+    try {
+      await setPresenceOnDate(state.me.id, chip.dataset.date, chip.dataset.meal, chip.dataset.present !== 'true');
+      await loadMine();   // 重畫（按鈕會換成新的，不用自己恢復）
+    } catch (err) {
+      alert(err.message);
+      chip.disabled = false;
+    }
+  });
 
   if (isOwner) showOverview(container.querySelector('#overview'), fromISO, toISO, weekStart, todayISO);
 
@@ -136,18 +160,29 @@ function todayHtml(slots) {
     </li>`).join('')}</ul>`;
 }
 
-// 🆕 我這週的用餐：7 天，每天列出我有吃的餐
-function myWeekHtml(slots, weekStart, todayISO) {
+// 🔄 我這週的用餐：每天一排餐別按鈕，點一下切換在家／不在家
+const MY_MEALS = MEAL_TYPES.map(m => m.value).filter(v => v !== 'snack');   // 點心不用登記
+
+function myWeekHtml(slots, me, overrides, weekStart, todayISO) {
   return `<ul class="my-week">${Array.from({ length: 7 }, (_, i) => {
     const d = addDays(weekStart, i);
     const iso = toISODate(d);
-    const day = sortMeals(slots.filter(s => s.slot_date === iso));
-    const mine = day.filter(s => s.personIds.includes(state.me?.id)).map(s => MEAL_LABEL[s.meal_type]);
-    const text = day.length === 0 ? '<span class="muted">還沒排</span>'
-      : mine.length ? escapeHtml(mine.join('、'))
-      : '<span class="muted">都不在家吃</span>';
-    return `<li class="${iso === todayISO ? 'today' : ''}"><span>${formatDay(d)}</span><span>${text}</span></li>`;
-  }).join('')}</ul>`;
+    const chips = MY_MEALS
+      .filter(type => type !== 'bento' || me.takes_bento)
+      .map(type => {
+        const daySlots = slots.filter(s => s.slot_date === iso && s.meal_type === type);
+        const planned = daySlots.length > 0;
+        // 已經排好的餐：看出席者；還沒排的：看預設規則
+        const present = planned
+          ? daySlots.some(s => s.personIds.includes(me.id))
+          : isPresent(me, iso, type, overrides);
+        return `<button type="button" class="meal-chip ${present ? 'on' : 'off'} ${planned ? 'planned' : ''}"
+            data-date="${iso}" data-meal="${type}" data-present="${present}"
+            aria-pressed="${present}" ${iso < todayISO ? 'disabled' : ''}>${MEAL_LABEL[type]}</button>`;
+      }).join('');
+    return `<li class="${iso === todayISO ? 'today' : ''}"><span>${formatDay(d)}</span><span class="meal-chips">${chips}</span></li>`;
+  }).join('')}</ul>
+  <p class="muted">點一下切換：有底色＝在家吃，劃線＝不在家。粗框＝已經排好菜。</p>`;
 }
 
 // 🆕 家長的概況：本週還沒排的天數、採買清單、自製食材

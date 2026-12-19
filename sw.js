@@ -16,6 +16,7 @@ const PRECACHE = [
   'js/api/notes.js', 'js/api/plan.js', 'js/api/people.js', 'js/api/shopping.js', 'js/views/home.js',
   'js/views/login.js', 'js/views/onboarding.js', 'js/views/not-found.js', 'js/views/shopping.js',
   'js/views/plan.js', 'js/views/public-recipes.js', 'js/views/recipes.js', 'js/views/recipe-detail.js',
+  './js/presence.js',
 ];
 
 // ── 安裝：把外殼檔案存進快取 ──
