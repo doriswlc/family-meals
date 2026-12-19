@@ -4,7 +4,7 @@ import { supabase } from '../supabase.js';
 export async function listPeople() {
   const { data, error } = await supabase
     .from('family_people')
-    .select('id, display_name, takes_bento, person_food_rules(food, level), person_meal_absences(weekday, meal_type)')
+    .select('id, display_name, takes_bento, bento_prep_weekdays, person_food_rules(food, level), person_meal_absences(weekday, meal_type)')
     .order('sort_order')
     .order('display_name');
   if (error) throw error;

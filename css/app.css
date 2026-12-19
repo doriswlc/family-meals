@@ -400,3 +400,8 @@ details summary { cursor: pointer; margin: 8px 0; }
 .meal-chip.planned { border: 2px solid var(--c-primary-text); }
 .meal-chip:disabled { opacity: .5; cursor: default; }
 .my-week li { align-items: center; }
+/* ── Step 13d：便當準備日 ── */
+.form:not(:has([name="takesBento"]:checked)) .prep-field { display: none; }
+.prep-field { border: 1px solid #eee; border-radius: 8px; padding: 6px 10px; }
+.weekday-picks { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.todo-list { list-style: none; padding: 0; margin: 4px 0 12px; display: grid; gap: 8px; }

@@ -8,7 +8,8 @@ import { listPeople, listOverrides, setPresenceOnDate } from '../api/people.js';
 import { isPresent } from '../presence.js';                                        // 🆕 13c
 import { loadWeekData } from '../week-data.js';             // 🆕
 import { MEAL_TYPES } from '../constants.js';               // 🆕
-import { toISODate, addDays, startOfWeek, formatDay } from '../dates.js';   // 🆕
+import { toISODate, parseISODate, addDays, startOfWeek, formatDay } from '../dates.js';
+import { bentoTasks } from '../bento-prep.js';   // 🆕 13d
 
 const MEAL_LABEL = Object.fromEntries(MEAL_TYPES.map(m => [m.value, m.label]));   // 'bento' → '便當'
 const MEAL_ORDER = Object.fromEntries(MEAL_TYPES.map((m, i) => [m.value, i]));
@@ -40,6 +41,7 @@ export function render(container) {
           <a class="btn" href="#/plan">排菜單</a>
           <a class="btn" href="#/shopping">採買清單</a>
         </div>
+        <div id="todo"></div>
         <ul id="overview" class="overview"><li class="muted">載入中…</li></ul>
       </section>` : ''}
 
@@ -109,6 +111,7 @@ export function render(container) {
   });
 
   if (isOwner) showOverview(container.querySelector('#overview'), fromISO, toISO, weekStart, todayISO);
+  if (isOwner) showTodo(container.querySelector('#todo'), today, todayISO);   // 🆕 13d
 
   // ── 以下跟原本一樣 ──
   container.querySelector('#copy-btn').addEventListener('click', async (e) => {
@@ -183,6 +186,36 @@ function myWeekHtml(slots, me, overrides, weekStart, todayISO) {
     return `<li class="${iso === todayISO ? 'today' : ''}"><span>${formatDay(d)}</span><span class="meal-chips">${chips}</span></li>`;
   }).join('')}</ul>
   <p class="muted">點一下切換：有底色＝在家吃，劃線＝不在家。粗框＝已經排好菜。</p>`;
+}
+
+// 🆕 今天要做的便當：明天起 7 天內的便當，準備日是今天的
+async function showTodo(el, today, todayISO) {
+  try {
+    const [slots, people] = await Promise.all([
+      listSlots(toISODate(addDays(today, 1)), toISODate(addDays(today, 7))),
+      listPeople(),
+    ]);
+    const tasks = bentoTasks(slots, people, todayISO);
+    if (tasks.length === 0) return;                      // 今天不用做便當：這區不顯示
+
+    const total = tasks.reduce((n, t) => n + t.boxes, 0);
+    el.innerHTML = `
+      <h3>🍱 今天要做的便當，共 ${total} 盒</h3>
+      <ul class="todo-list">${tasks.map(t => `
+        <li>
+          <div>
+            <strong>${formatDay(parseISODate(t.slot.slot_date))}</strong>
+            ${t.slot.recipes.length
+              ? t.slot.recipes.map(r => `<a href="#/recipes/${r.id}">${escapeHtml(r.name)}</a>`).join('、')
+              : escapeHtml(t.slot.note ?? '')}
+          </div>
+          <div class="muted">
+            ${t.names.map(escapeHtml).join('、')}${t.extra ? `${t.names.length ? '，' : ''}另外多做 ${t.extra} 盒` : ''}（${t.boxes} 盒）
+          </div>
+        </li>`).join('')}</ul>`;
+  } catch (err) {
+    console.error(err);   // 輔助資訊：失敗就不顯示
+  }
 }
 
 // 🆕 家長的概況：本週還沒排的天數、採買清單、自製食材

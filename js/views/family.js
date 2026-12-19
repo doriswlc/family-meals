@@ -40,7 +40,7 @@ async function refresh(container) {
   const [peopleRes, membersRes] = await Promise.all([
     supabase
       .from('family_people')
-      .select('id, display_name, user_id, takes_bento, heating, portion, note, person_food_rules(food, level), person_meal_absences(weekday, meal_type)')
+      .select('id, display_name, user_id, takes_bento, bento_prep_weekdays, heating, portion, note, person_food_rules(food, level), person_meal_absences(weekday, meal_type)')
       .order('sort_order')
       .order('display_name'),
     supabase
@@ -93,7 +93,7 @@ function personCard(p, roleOf) {                                   // 🔄 多�
         <strong>${escapeHtml(p.display_name)}</strong>
         <span class="badge">${status}</span>
         ${isOwner ? '<span class="badge owner">家長</span>' : ''}
-        ${p.takes_bento ? '<span class="badge">帶便當</span>' : ''}
+        ${p.takes_bento ? `<span class="badge">帶便當${prepText(p)}</span>` : ''}
       </summary>
 
       <form data-action="save-person" data-id="${p.id}" class="form">
@@ -104,6 +104,15 @@ function personCard(p, roleOf) {                                   // 🔄 多�
           </label>
           <label class="inline-field heating-field">加熱 <select name="heating">${options(HEATING, p.heating)}</select></label>
         </div>
+        <fieldset class="prep-field">
+          <legend>哪幾天做便當 <span class="muted">（全勾＝前一晚做）</span></legend>
+          <div class="weekday-picks">
+            ${weekdayOrder().map(d => `
+              <label class="pick">
+                <input type="checkbox" name="prepWeekdays" value="${d}" ${p.bento_prep_weekdays.includes(d) ? 'checked' : ''}> ${WEEKDAY[d]}
+              </label>`).join('')}
+          </div>
+        </fieldset>
         <label class="inline-field">飯量 <select name="portion">${options(PORTION, p.portion)}</select></label>
         <label>備註 <input name="note" value="${escapeHtml(p.note ?? '')}"></label>
         <button class="btn primary">儲存</button>
@@ -137,6 +146,18 @@ function options(map, current) {
     .join('');
 }
 
+// 🆕 勾選的星期幾 → 數字陣列；一個都沒勾，就當作每天（前一晚做）
+function prepWeekdays(f) {
+  const days = f.getAll('prepWeekdays').map(Number);
+  return days.length ? days : [0, 1, 2, 3, 4, 5, 6];
+}
+
+// 🆕 不是每天做的人，摘要列寫出哪幾天做，例如「帶便當・日、三做」
+function prepText(p) {
+  if (p.bento_prep_weekdays.length === 7) return '';
+  return `・${weekdayOrder().filter(d => p.bento_prep_weekdays.includes(d)).map(d => WEEKDAY[d]).join('、')}做`;
+}
+
 // ── 所有表單送出，都由這一個函式處理 ──
 async function onSubmit(e, container) {
   const form = e.target.closest('form[data-action]');
@@ -162,6 +183,7 @@ async function onSubmit(e, container) {
           display_name: f.get('displayName').trim(),
           takes_bento:  f.get('takesBento') === 'on',   // 沒勾選時 f.get() 是 null
           heating:      f.get('takesBento') === 'on' ? f.get('heating') : 'none',   // 不帶便當，加熱方式就沒有意義),
+          bento_prep_weekdays: prepWeekdays(f),   // 🆕
           portion:      f.get('portion'),
           note:         f.get('note').trim() || null,
         })
