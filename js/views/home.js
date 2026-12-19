@@ -12,7 +12,7 @@ import { toISODate, parseISODate, addDays, startOfWeek, formatDay } from '../dat
 import { bentoTasks } from '../bento-prep.js';   // 🆕 13d
 import { thawList } from '../thaw.js';                     // 🆕 14c
 import { listRecipes } from '../api/recipes.js';           // 🆕 14c
-import { listInventory, moveInventory } from '../api/inventory.js';   // 🔄 14d
+import { listInventory, moveInventory, moveInventoryFifo } from '../api/inventory.js';   // 🔄 14d-2
 
 const MEAL_LABEL = Object.fromEntries(MEAL_TYPES.map(m => [m.value, m.label]));   // 'bento' → '便當'
 const MEAL_ORDER = Object.fromEntries(MEAL_TYPES.map((m, i) => [m.value, i]));
@@ -120,23 +120,25 @@ export function render(container) {
   const thawEl = container.querySelector('#thaw');
   if (isOwner) showThaw(thawEl, today, todayISO);
   thawEl?.addEventListener('click', async (e) => {
-    const btn = e.target.closest('button[data-move]');
+    const btn = e.target.closest('button[data-name]');
     if (!btn) return;
-    const { move: id, name, qty, unit, need } = btn.dataset;
-
-    let amount = null;                               // null＝整筆移
-    if (qty !== '') {
-      const input = prompt(`「${name}」要移多少${unit}到冷藏？\n（冷凍最舊的那包有 ${qty} ${unit}）`, need);
-      if (input === null) return;                    // 按了取消
-      amount = Number(input);
-      if (!(amount > 0)) { alert('請輸入大於 0 的數字'); return; }
-    } else if (!confirm(`「${name}」沒有記數量，要整包移到冷藏嗎？`)) {
-      return;
-    }
+    const { name, ids, total, unit, need, whole } = btn.dataset;
 
     btn.disabled = true;
     try {
-      await moveInventory(id, amount, 'fridge');
+      if (ids) {
+        // 🆕 有數量：先移最舊的，不夠再移下一筆
+        const input = prompt(`「${name}」要移多少${unit}到冷藏？\n（冷凍總共有 ${total} ${unit}，會先拿最舊的）`, need);
+        if (input === null) { btn.disabled = false; return; }
+        const amount = Number(input);
+        if (!(amount > 0)) { alert('請輸入大於 0 的數字'); btn.disabled = false; return; }
+        const moved = await moveInventoryFifo(ids.split(','), amount, 'fridge');
+        if (moved < amount) alert(`冷凍只夠移 ${moved} ${unit}`);
+      } else {
+        // 沒記數量：整包移（14d 的做法）
+        if (!confirm(`「${name}」沒有記數量，要整包移到冷藏嗎？`)) { btn.disabled = false; return; }
+        await moveInventory(whole, null, 'fridge');
+      }
       await showThaw(thawEl, today, todayISO);       // 重畫：顯示「✓ 今天已移」
     } catch (err) {
       alert(err.message);
@@ -273,13 +275,33 @@ const qtyText = (list) => list
   .map(x => x.quantity == null ? '（沒記數量）' : `${fmtQty(x.quantity)} ${x.unit ?? ''}`)
   .join('、');
 
-// 🆕 14d：解凍提醒的一項
+// 🔄 14d-2：解凍提醒的一項；按鈕帶「同名同單位、有數量」的所有冷凍筆數
 function thawItemHtml(t) {
-  const oldest = t.frozen[0];                                   // 庫存已照入庫日排好：先移最舊的
-  const needSameUnit = oldest && t.need.find(n => n.unit === (oldest.unit ?? ''));   // 單位一樣才能當預設值
+  const withQty = t.frozen.filter(r => r.quantity != null);
+  // 用哪個單位：優先選跟「需要量」一樣的單位，預設值才算得出來
+  const units = [...new Set(withQty.map(r => r.unit ?? ''))];
+  const unit = units.find(u => t.need.some(n => n.unit === u)) ?? units[0];
+  const rows = withQty.filter(r => (r.unit ?? '') === unit);   // 已照入庫日排好：舊的在前
+
+  // 預設值＝需要量 − 今天已經移過的（同單位）
+  const need = t.need.find(n => n.unit === unit)?.quantity ?? 0;
+  const moved = t.moved.filter(r => (r.unit ?? '') === unit).reduce((n, r) => n + (r.quantity ?? 0), 0);
+  const needLeft = Math.max(0, need - moved);
+  const total = rows.reduce((n, r) => n + r.quantity, 0);
+
   const uses = t.uses.map(u => `
     ${formatDay(parseISODate(u.slot.slot_date))} ${MEAL_LABEL[u.slot.meal_type]}：${escapeHtml(u.recipeName)}
     ${u.who.length ? `（${u.who.map(escapeHtml).join('、')}）` : ''}`).join('<br>');
+
+  const button = rows.length
+    ? `<button type="button" class="btn small" data-name="${escapeHtml(t.name)}"
+         data-ids="${rows.map(r => r.id).join(',')}" data-total="${total}"
+         data-unit="${escapeHtml(unit)}" data-need="${needLeft || ''}">
+         ${t.moved.length ? '再移一些' : '移到冷藏'}</button>`
+    : t.frozen.length
+      ? `<button type="button" class="btn small" data-name="${escapeHtml(t.name)}" data-whole="${t.frozen[0].id}">
+           ${t.moved.length ? '再移一包' : '移到冷藏'}</button>`
+      : '';
 
   return `
     <li>
@@ -289,14 +311,10 @@ function thawItemHtml(t) {
       </div>
       <div class="muted">${uses}</div>
       ${t.moved.length ? `<div class="ok">✓ 今天已移到冷藏 ${qtyText(t.moved)}</div>` : ''}
-      ${oldest ? `
+      ${t.frozen.length ? `
         <div class="thaw-actions">
           <span class="muted">冷凍還有 ${qtyText(t.frozen)}</span>
-          <button type="button" class="btn small" data-move="${oldest.id}"
-            data-name="${escapeHtml(t.name)}" data-qty="${oldest.quantity ?? ''}"
-            data-unit="${escapeHtml(oldest.unit ?? '')}" data-need="${needSameUnit ? needSameUnit.quantity : ''}">
-            ${t.moved.length ? '再移一些' : '移到冷藏'}
-          </button>
+          ${button}
         </div>` : ''}
     </li>`;
 }

@@ -53,3 +53,14 @@ export async function moveInventory(id, quantity, storage) {
   });
   if (error) throw error;
 }
+
+// 🆕 14d-2：先移最舊的，不夠再移下一筆；回傳實際移了多少
+export async function moveInventoryFifo(ids, quantity, storage) {
+  const { data, error } = await supabase.rpc('move_inventory_fifo', {
+    p_ids: ids,
+    p_quantity: quantity,
+    p_storage: storage,
+  });
+  if (error) throw error;
+  return data;
+}
