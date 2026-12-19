@@ -150,6 +150,7 @@ function stockHtml(items) {
               <span class="stock-name">${escapeHtml(i.name)}</span>
               <span class="muted">${i.quantity == null ? '' : fmtQty(i.quantity)} ${escapeHtml(i.unit ?? '')}</span>
               <span class="muted stock-age">${days <= 0 ? '今天' : `${days} 天`}</span>
+              ${i.thawed_on ? `<span class="badge">${monthDay(i.thawed_on)} 解凍</span>` : ''}
               <span class="stock-actions">
                 <button type="button" class="btn small" data-action="edit">修改</button>
                 <button type="button" class="btn small" data-action="used-up">用完了</button>
@@ -158,4 +159,10 @@ function stockHtml(items) {
         }).join('')}</ul>
       </section>`;
   }).join('');
+}
+
+// 🆕 14d：'2026-12-19' → '12/19'
+function monthDay(iso) {
+  const d = parseISODate(iso);
+  return `${d.getMonth() + 1}/${d.getDate()}`;
 }

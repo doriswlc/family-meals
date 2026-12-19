@@ -422,3 +422,7 @@ details summary { cursor: pointer; margin: 8px 0; }
 .stock-in-row { display: flex; gap: 6px; margin-top: 4px; }
 .stock-in-row [name="qty"] { width: 5em; }
 .stock-in-row [name="unit"] { width: 4em; }
+/* ── Step 14d：部分移到冷藏 ── */
+.thaw-head { display: flex; justify-content: space-between; gap: 8px; }
+.thaw-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; }
+.ok { color: #15803d; }

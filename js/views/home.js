@@ -1,6 +1,6 @@
 // js/views/home.js
 import { state, signOut } from '../auth.js';
-import { setTitle, escapeHtml, refreshApp } from '../ui.js';
+import { setTitle, escapeHtml, refreshApp, fmtQty } from '../ui.js';
 import { supabase } from '../supabase.js';
 import { listSlots } from '../api/plan.js';                 // 🆕
 import { listItems } from '../api/shopping.js';             // 🆕
@@ -12,7 +12,7 @@ import { toISODate, parseISODate, addDays, startOfWeek, formatDay } from '../dat
 import { bentoTasks } from '../bento-prep.js';   // 🆕 13d
 import { thawList } from '../thaw.js';                     // 🆕 14c
 import { listRecipes } from '../api/recipes.js';           // 🆕 14c
-import { listInventory } from '../api/inventory.js';       // 🆕 14c
+import { listInventory, moveInventory } from '../api/inventory.js';   // 🔄 14d
 
 const MEAL_LABEL = Object.fromEntries(MEAL_TYPES.map(m => [m.value, m.label]));   // 'bento' → '便當'
 const MEAL_ORDER = Object.fromEntries(MEAL_TYPES.map((m, i) => [m.value, i]));
@@ -116,7 +116,33 @@ export function render(container) {
 
   if (isOwner) showOverview(container.querySelector('#overview'), fromISO, toISO, weekStart, todayISO);
   if (isOwner) showTodo(container.querySelector('#todo'), today, todayISO);   // 🆕 13d
-  if (isOwner) showThaw(container.querySelector('#thaw'), today, todayISO);   // 🆕 14c
+  // 🔄 14d：監聽器在這裡掛一次；showThaw 每次只重畫內容
+  const thawEl = container.querySelector('#thaw');
+  if (isOwner) showThaw(thawEl, today, todayISO);
+  thawEl?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('button[data-move]');
+    if (!btn) return;
+    const { move: id, name, qty, unit, need } = btn.dataset;
+
+    let amount = null;                               // null＝整筆移
+    if (qty !== '') {
+      const input = prompt(`「${name}」要移多少${unit}到冷藏？\n（冷凍最舊的那包有 ${qty} ${unit}）`, need);
+      if (input === null) return;                    // 按了取消
+      amount = Number(input);
+      if (!(amount > 0)) { alert('請輸入大於 0 的數字'); return; }
+    } else if (!confirm(`「${name}」沒有記數量，要整包移到冷藏嗎？`)) {
+      return;
+    }
+
+    btn.disabled = true;
+    try {
+      await moveInventory(id, amount, 'fridge');
+      await showThaw(thawEl, today, todayISO);       // 重畫：顯示「✓ 今天已移」
+    } catch (err) {
+      alert(err.message);
+      btn.disabled = false;
+    }
+  });
 
   // ── 以下跟原本一樣 ──
   container.querySelector('#copy-btn').addEventListener('click', async (e) => {
@@ -223,7 +249,7 @@ async function showTodo(el, today, todayISO) {
   }
 }
 
-// 🆕 14c：今天要移到冷藏解凍的食材
+// 🔄 14d：今天要移到冷藏解凍的食材，可以只移需要的量
 async function showThaw(el, today, todayISO) {
   try {
     // 便當最多提前 7 天做，再往前一天解凍，所以讀到 8 天後
@@ -233,26 +259,46 @@ async function showThaw(el, today, todayISO) {
       listRecipes(),
       listInventory(),
     ]);
-    const list = thawList(
-      slots, people,
-      new Map(recipes.map(r => [r.id, r])),
-      stock.filter(i => i.storage === 'freezer'),
-      todayISO);
-    if (list.length === 0) return;                      // 今天不用解凍：這區不顯示
-
-    el.innerHTML = `
+    const list = thawList(slots, people, new Map(recipes.map(r => [r.id, r])), stock, todayISO);
+    el.innerHTML = list.length === 0 ? '' : `
       <h3>🧊 今天要移到冷藏解凍</h3>
-      <ul class="todo-list">${list.map(t => `
-        <li>
-          <div><strong>${escapeHtml(t.name)}</strong></div>
-          <div class="muted">${t.uses.map(u => `
-            ${formatDay(parseISODate(u.slot.slot_date))} ${MEAL_LABEL[u.slot.meal_type]}：${escapeHtml(u.recipeName)}
-            ${u.who.length ? `（${u.who.map(escapeHtml).join('、')}）` : ''}`).join('<br>')}
-          </div>
-        </li>`).join('')}</ul>`;
+      <ul class="todo-list">${list.map(thawItemHtml).join('')}</ul>`;
   } catch (err) {
     console.error(err);   // 輔助資訊：失敗就不顯示
   }
+}
+
+// 🆕 14d：數量清單 → 「7 片、300 克」
+const qtyText = (list) => list
+  .map(x => x.quantity == null ? '（沒記數量）' : `${fmtQty(x.quantity)} ${x.unit ?? ''}`)
+  .join('、');
+
+// 🆕 14d：解凍提醒的一項
+function thawItemHtml(t) {
+  const oldest = t.frozen[0];                                   // 庫存已照入庫日排好：先移最舊的
+  const needSameUnit = oldest && t.need.find(n => n.unit === (oldest.unit ?? ''));   // 單位一樣才能當預設值
+  const uses = t.uses.map(u => `
+    ${formatDay(parseISODate(u.slot.slot_date))} ${MEAL_LABEL[u.slot.meal_type]}：${escapeHtml(u.recipeName)}
+    ${u.who.length ? `（${u.who.map(escapeHtml).join('、')}）` : ''}`).join('<br>');
+
+  return `
+    <li>
+      <div class="thaw-head">
+        <strong>${escapeHtml(t.name)}</strong>
+        ${t.need.length ? `<span>需要約 ${qtyText(t.need)}</span>` : ''}
+      </div>
+      <div class="muted">${uses}</div>
+      ${t.moved.length ? `<div class="ok">✓ 今天已移到冷藏 ${qtyText(t.moved)}</div>` : ''}
+      ${oldest ? `
+        <div class="thaw-actions">
+          <span class="muted">冷凍還有 ${qtyText(t.frozen)}</span>
+          <button type="button" class="btn small" data-move="${oldest.id}"
+            data-name="${escapeHtml(t.name)}" data-qty="${oldest.quantity ?? ''}"
+            data-unit="${escapeHtml(oldest.unit ?? '')}" data-need="${needSameUnit ? needSameUnit.quantity : ''}">
+            ${t.moved.length ? '再移一些' : '移到冷藏'}
+          </button>
+        </div>` : ''}
+    </li>`;
 }
 
 // 🆕 家長的概況：本週還沒排的天數、採買清單、自製食材

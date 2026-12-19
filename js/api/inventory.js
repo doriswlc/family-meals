@@ -5,7 +5,7 @@ import { supabase } from '../supabase.js';
 export async function listInventory() {
   const { data, error } = await supabase
     .from('inventory_items')
-    .select('id, name, quantity, unit, storage, added_at')
+    .select('id, name, quantity, unit, storage, added_at, thawed_on')
     .order('added_at')
     .order('name');
   if (error) throw error;
@@ -42,4 +42,14 @@ export async function stockItems(rows) {
   const { data, error } = await supabase.rpc('stock_items', { p_items: rows });
   if (error) throw error;
   return data;
+}
+
+// 🆕 14d：移動保存方式；quantity 是 null＝整筆移
+export async function moveInventory(id, quantity, storage) {
+  const { error } = await supabase.rpc('move_inventory', {
+    p_id: id,
+    p_quantity: quantity,
+    p_storage: storage,
+  });
+  if (error) throw error;
 }
