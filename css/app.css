@@ -426,3 +426,7 @@ details summary { cursor: pointer; margin: 8px 0; }
 .thaw-head { display: flex; justify-content: space-between; gap: 8px; }
 .thaw-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; }
 .ok { color: #15803d; }
+/* ── Step 14e：家裡有 ── */
+.shop-list li { flex-wrap: wrap; }
+.shop-list li.have .shop-name { color: #999; }
+.shop-stock { flex-basis: 100%; font-size: .85rem; padding-left: 28px; }

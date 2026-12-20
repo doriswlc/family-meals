@@ -328,7 +328,7 @@ async function showOverview(el, fromISO, toISO, weekStart, todayISO) {
     const restDays = Array.from({ length: 7 }, (_, i) => toISODate(addDays(weekStart, i)))
       .filter(iso => iso >= todayISO);                       // 只看今天以後，過去的不用排了
     const emptyDays = restDays.filter(iso => !planned.has(iso)).length;
-    const left = items.filter(i => !i.is_checked).length;
+    const left = items.filter(i => i.status === 'todo').length;   // 🔄 14e
     const pendingSubs = week.subs.filter(s => s.add === undefined).length;
 
     el.innerHTML = [

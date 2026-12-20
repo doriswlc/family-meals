@@ -2,10 +2,11 @@
 import { listSlots } from '../api/plan.js';
 import { listRecentChangesByOthers } from '../api/recipes.js';
 import { saveSubChoice, clearSubChoice } from '../api/sub-choices.js';
-import { listItems, replacePlanItems, addItem, setChecked, deleteItem, subscribeItems } from '../api/shopping.js';
+import { listItems, replacePlanItems, addItem, setStatus, deleteItem, subscribeItems } from '../api/shopping.js';
+import { canonicalName } from '../ingredient-names.js';   // 🆕 14e
 import { buildShoppingList } from '../shopping.js';
 import { INGREDIENT_CATEGORIES, STORAGE_TYPES } from '../constants.js';
-import { stockItems, listStoragePrefs } from '../api/inventory.js';   // 🆕 14b
+import { stockItems, listStoragePrefs, listInventory } from '../api/inventory.js';   // 🔄 14e
 import { toISODate, parseISODate, addDays, startOfWeek, formatDay } from '../dates.js';
 import { setTitle, escapeHtml, fmtQty, shopTabs } from '../ui.js';
 import { state } from '../auth.js';                   // 🆕
@@ -60,7 +61,7 @@ export async function render(container, params) {
   // 🆕 14b：有「已勾選、還沒整理」的項目，才顯示整理入庫（離線時不能入庫）
   const stockBtn = container.querySelector('#stock-btn');
   const updateStockBtn = (readonly) => {
-    const n = items.filter(i => i.is_checked && !i.stocked).length;
+    const n = items.filter(i => i.status === 'bought' && !i.stocked).length;
     stockBtn.hidden = readonly || n === 0;
     stockBtn.textContent = `📦 整理入庫（${n}）`;
   };
@@ -68,9 +69,11 @@ export async function render(container, params) {
 
   const reload = async () => {
     try {
-      items = await listItems(fromISO);
-      writeJSON(cacheKey, items);                // 🆕 讀到了就存一份
-      listEl.innerHTML = renderList(items, false);
+      // 🔄 14e：庫存一起讀；庫存讀不到不影響清單，當作空的
+      const [list, stock] = await Promise.all([listItems(fromISO), listInventory().catch(() => [])]);
+      items = list;
+      writeJSON(cacheKey, items);                // 讀到了就存一份
+      listEl.innerHTML = renderList(items, false, groupStock(stock));
       updateStockBtn(false);   // 🆕
     } catch (err) {
       const cached = readJSON(cacheKey);         // 🆕 讀不到：改用上次存的
@@ -144,32 +147,35 @@ export async function render(container, params) {
     }
   });
 
-  // ── ① 勾選：樂觀更新 ──
+  // ── ① 勾選：樂觀更新（🔄 14e：改用 status）──
   listEl.addEventListener('change', async (e) => {
     const cb = e.target.closest('input[data-id]');
     if (!cb) return;
     const item = items.find(i => i.id === cb.dataset.id);
-    const checked = cb.checked;
+    const before = item.status;
+    const after = cb.checked ? 'bought' : 'todo';
     const li = cb.closest('li');
 
-    item.is_checked = checked;              // 1. 先改畫面
-    li.classList.toggle('done', checked);
+    item.status = after;                         // 1. 先改畫面
+    li.classList.toggle('done', after === 'bought');
     try {
-      await setChecked(item.id, checked);    // 2. 再寫入資料庫
+      await setStatus(item.id, after);           // 2. 再寫入資料庫
     } catch (err) {
-      item.is_checked = !checked;            // 3. 失敗就改回來
-      cb.checked = !checked;
-      li.classList.toggle('done', !checked);
+      item.status = before;                      // 3. 失敗就改回來
+      cb.checked = before === 'bought';
+      li.classList.toggle('done', before === 'bought');
       msgEl.textContent = `更新失敗：${err.message}`;
     }
   });
 
-  // ── 刪除手動項目 ──
+  // ── 刪除手動項目、🆕 家裡有／要買 ──
   listEl.addEventListener('click', async (e) => {
-    const btn = e.target.closest('button[data-delete]');
-    if (!btn) return;
+    const del = e.target.closest('button[data-delete]');
+    const have = e.target.closest('button[data-have]');
+    if (!del && !have) return;
     try {
-      await deleteItem(btn.dataset.delete);
+      if (del) await deleteItem(del.dataset.delete);
+      else await setStatus(have.dataset.have, have.dataset.value);   // data-value 直接就是 'have' 或 'todo'
       await reload();
     } catch (err) {
       msgEl.textContent = err.message;
@@ -202,7 +208,7 @@ export async function render(container, params) {
     stockBtn.disabled = true;
     try {
       const prefs = await listStoragePrefs();
-      openStockIn(items.filter(i => i.is_checked && !i.stocked), prefs);
+      openStockIn(items.filter(i => i.status === 'bought' && !i.stocked), prefs);
     } catch (err) {
       msgEl.textContent = err.message;
     }
@@ -253,7 +259,8 @@ export async function render(container, params) {
   };
 }
 
-function renderList(items, readonly) {
+// 🔄 14e：狀態改用 status；stockByName（名稱 → 庫存文字）
+function renderList(items, readonly, stockByName = new Map()) {
   if (items.length === 0) {
     return `<section class="card"><p class="muted">這週還沒有採買項目。按「從菜單產生／更新」，或在下面手動加入。</p></section>`;
   }
@@ -269,22 +276,43 @@ function renderList(items, readonly) {
 
   return sorted.map(([category, list]) => `
     <section class="card shop-group">
-      <h2>${escapeHtml(category)}<span class="muted">${list.filter(i => !i.is_checked).length}／${list.length}</span></h2>
+      <h2>${escapeHtml(category)}<span class="muted">${list.filter(i => i.status === 'todo').length}／${list.length}</span></h2>
       <ul class="shop-list">
-        ${list.map(i => `
-          <li class="${i.is_checked ? 'done' : ''}">
+        ${list.map(i => {
+          const stock = stockByName.get(canonicalName(i.name));
+          const have = i.status === 'have';
+          return `
+          <li class="${i.status === 'bought' ? 'done' : ''} ${have ? 'have' : ''}">
             <label>
-              <input type="checkbox" data-id="${i.id}" ${i.is_checked ? 'checked' : ''} ${readonly ? 'disabled' : ''}>
+              <input type="checkbox" data-id="${i.id}" ${i.status === 'bought' ? 'checked' : ''} ${readonly || have ? 'disabled' : ''}>
               <span class="shop-name">${escapeHtml(i.name)}</span>
               <span class="muted">${fmtQty(i.quantity)} ${escapeHtml(i.unit ?? '')}</span>
               ${i.stocked ? '<span class="badge">已入庫</span>' : ''}
+              ${have ? '<span class="badge">家裡有</span>' : ''}
             </label>
+            ${readonly ? '' : `
+              <button type="button" class="btn small" data-have="${i.id}" data-value="${have ? 'todo' : 'have'}">
+                ${have ? '要買' : '家裡有'}</button>`}
             ${i.source === 'manual' && !readonly
               ? `<button type="button" class="chip-x" data-delete="${i.id}" aria-label="刪除">×</button>`
               : ''}
-          </li>`).join('')}
+            ${stock ? `<div class="shop-stock muted">庫存：${stock}</div>` : ''}
+          </li>`;
+        }).join('')}
       </ul>
     </section>`).join('');
+}
+
+// 🆕 14e：庫存依名稱分組 → Map（名稱 → 「冷凍 12 片、冷藏 2 片」）
+function groupStock(stock) {
+  const label = Object.fromEntries(STORAGE_TYPES.map(s => [s.value, s.label]));
+  const byName = new Map();
+  for (const i of stock) {
+    const name = canonicalName(i.name);
+    if (!byName.has(name)) byName.set(name, []);
+    byName.get(name).push(`${label[i.storage]} ${i.quantity == null ? '有' : `${fmtQty(i.quantity)} ${i.unit ?? ''}`}`);
+  }
+  return new Map([...byName].map(([name, parts]) => [name, parts.join('、')]));
 }
 
 // 🆕 14b：整理入庫

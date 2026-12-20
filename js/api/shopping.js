@@ -5,7 +5,7 @@ import { state } from '../auth.js';
 export async function listItems(weekStartISO) {
   const { data, error } = await supabase
     .from('shopping_items')
-    .select('id, name, quantity, unit, category, source, is_checked, stocked')
+    .select('id, name, quantity, unit, category, source, status, stocked')
     .eq('week_start', weekStartISO)
     .order('name');
   if (error) throw error;
@@ -31,10 +31,11 @@ export async function addItem(weekStartISO, { name, quantity, unit, category }) 
   if (error) throw error;
 }
 
-export async function setChecked(id, checked) {
+// 🔄 14e：買了／還要買／家裡有，三種狀態用同一個函式；買了才記是誰買的
+export async function setStatus(id, status) {
   const { error } = await supabase
     .from('shopping_items')
-    .update({ is_checked: checked, checked_by: checked ? state.user.id : null })
+    .update({ status, checked_by: status === 'bought' ? state.user.id : null })
     .eq('id', id);
   if (error) throw error;
 }
