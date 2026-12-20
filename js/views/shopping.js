@@ -175,7 +175,10 @@ export async function render(container, params) {
     if (!del && !have) return;
     try {
       if (del) await deleteItem(del.dataset.delete);
-      else await setStatus(have.dataset.have, have.dataset.value);   // data-value 直接就是 'have' 或 'todo'
+      else {
+        if (have.dataset.warn && !confirm(have.dataset.warn)) return;   // 🆕 14e-2：庫存不夠，再確認一次
+        await setStatus(have.dataset.have, have.dataset.value);
+      }
       await reload();
     } catch (err) {
       msgEl.textContent = err.message;
@@ -281,6 +284,13 @@ function renderList(items, readonly, stockByName = new Map()) {
         ${list.map(i => {
           const stock = stockByName.get(canonicalName(i.name));
           const have = i.status === 'have';
+          // 🆕 14e-2：庫存夠不夠？同單位、而且每一筆都有記數量，才比得出來
+          const unit = i.unit ?? '';
+          const inStock = stock && !stock.unknown && i.quantity != null ? stock.byUnit.get(unit) : undefined;
+          const short = inStock !== undefined && inStock < i.quantity ? i.quantity - inStock : 0;
+          const warn = short
+            ? `庫存只有 ${fmtQty(inStock)} ${unit}，這週需要 ${fmtQty(i.quantity)} ${unit}。\n確定家裡的夠用嗎？`
+            : '';
           return `
           <li class="${i.status === 'bought' ? 'done' : ''} ${have ? 'have' : ''}">
             <label>
@@ -291,28 +301,39 @@ function renderList(items, readonly, stockByName = new Map()) {
               ${have ? '<span class="badge">家裡有</span>' : ''}
             </label>
             ${readonly ? '' : `
-              <button type="button" class="btn small" data-have="${i.id}" data-value="${have ? 'todo' : 'have'}">
+              <button type="button" class="btn small" data-have="${i.id}" data-value="${have ? 'todo' : 'have'}"
+                data-warn="${have ? '' : escapeHtml(warn)}">
                 ${have ? '要買' : '家裡有'}</button>`}
             ${i.source === 'manual' && !readonly
               ? `<button type="button" class="chip-x" data-delete="${i.id}" aria-label="刪除">×</button>`
               : ''}
-            ${stock ? `<div class="shop-stock muted">庫存：${stock}</div>` : ''}
+            ${stock ? `<div class="shop-stock ${short ? 'warn' : 'muted'}">
+              庫存：${stock.text}${short ? `　⚠️ 還差 ${fmtQty(short)} ${escapeHtml(unit)}` : ''}</div>` : ''}
           </li>`;
         }).join('')}
       </ul>
     </section>`).join('');
 }
 
-// 🆕 14e：庫存依名稱分組 → Map（名稱 → 「冷凍 12 片、冷藏 2 片」）
+// 🔄 14e-2：庫存依名稱分組
+// 回傳 Map（名稱 → { text: 「冷凍 12 片、冷藏 2 片」, byUnit: Map(單位 → 合計), unknown: 有沒有沒記數量的 }）
 function groupStock(stock) {
   const label = Object.fromEntries(STORAGE_TYPES.map(s => [s.value, s.label]));
   const byName = new Map();
   for (const i of stock) {
     const name = canonicalName(i.name);
-    if (!byName.has(name)) byName.set(name, []);
-    byName.get(name).push(`${label[i.storage]} ${i.quantity == null ? '有' : `${fmtQty(i.quantity)} ${i.unit ?? ''}`}`);
+    if (!byName.has(name)) byName.set(name, { parts: [], byUnit: new Map(), unknown: false });
+    const g = byName.get(name);
+    g.parts.push(`${label[i.storage]} ${i.quantity == null ? '有' : `${fmtQty(i.quantity)} ${escapeHtml(i.unit ?? '')}`}`);
+    if (i.quantity == null) {
+      g.unknown = true;
+    } else {
+      const unit = i.unit ?? '';
+      g.byUnit.set(unit, (g.byUnit.get(unit) ?? 0) + i.quantity);   // 同單位才加在一起
+    }
   }
-  return new Map([...byName].map(([name, parts]) => [name, parts.join('、')]));
+  for (const g of byName.values()) g.text = g.parts.join('、');
+  return byName;
 }
 
 // 🆕 14b：整理入庫
