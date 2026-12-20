@@ -64,3 +64,24 @@ export async function moveInventoryFifo(ids, quantity, storage) {
   if (error) throw error;
   return data;
 }
+
+// 🆕 15b：單位換算
+export async function listConversions() {
+  const { data, error } = await supabase
+    .from('unit_conversions')
+    .select('name, unit, base_unit, factor')
+    .order('name');
+  if (error) throw error;
+  return data;
+}
+
+// 同一個食材＋兩個單位，再存一次就是修改
+export async function saveConversion({ name, unit, base_unit, factor }) {
+  const { error } = await supabase.from('unit_conversions').upsert({ name, unit, base_unit, factor });
+  if (error) throw error;
+}
+
+export async function deleteConversion({ name, unit, base_unit }) {
+  const { error } = await supabase.from('unit_conversions').delete().match({ name, unit, base_unit });
+  if (error) throw error;
+}

@@ -1,5 +1,7 @@
 // js/views/inventory.js
-import { listInventory, saveInventoryItem, deleteInventoryItem } from '../api/inventory.js';
+import { listInventory, saveInventoryItem, deleteInventoryItem,
+         listConversions, saveConversion, deleteConversion } from '../api/inventory.js';   // 🔄 15b
+import { canonicalName } from '../ingredient-names.js';                                    // 🆕 15b
 import { listRecipes } from '../api/recipes.js';
 import { ingredientSuggestions } from '../ingredient-names.js';
 import { STORAGE_TYPES } from '../constants.js';
@@ -18,6 +20,21 @@ export async function render(container) {
         <button type="button" class="btn primary" data-action="add">＋ 新增庫存</button>
       </div>
       <div id="stock"><p class="muted">載入中…</p></div>
+      <section class="card">
+        <h2>📏 單位換算</h2>
+        <p class="muted">例：去骨雞腿排 1 包 ≈ 2.5 片。填大約的數字就好，換算後會無條件進位。</p>
+        <div id="conv-list"></div>
+        <form id="conv-form" class="conv-form">
+          <input name="convName" required list="stock-names" autocomplete="off" placeholder="食材，例：去骨雞腿排">
+          <span>1</span>
+          <input name="convUnit" required placeholder="包">
+          <span>≈</span>
+          <input name="convFactor" type="number" step="any" min="0" inputmode="decimal" required placeholder="2.5">
+          <input name="convBase" required placeholder="片">
+          <button class="btn">儲存</button>
+        </form>
+        <p id="conv-msg" class="error"></p>
+      </section>
       <dialog id="stock-dialog" class="card"></dialog>
       <datalist id="stock-names"></datalist>
     </div>`;
@@ -27,12 +44,15 @@ export async function render(container) {
   const msgEl = page.querySelector('#msg');
   const dlg = page.querySelector('#stock-dialog');
   let items = [];
+  let rules = [];                                   // 🆕 15b
   let suggestions = [];
+  const convEl = page.querySelector('#conv-list');  // 🆕 15b
 
   const reload = async () => {
     try {
-      items = await listInventory();
-      stockEl.innerHTML = stockHtml(items);
+      [items, rules] = await Promise.all([listInventory(), listConversions()]);   // 🔄 15b
+      stockEl.innerHTML = stockHtml(items, rules);
+      convEl.innerHTML = convHtml(rules);
     } catch (err) {
       msgEl.textContent = err.message;
     }
@@ -54,6 +74,18 @@ export async function render(container) {
     const id = btn.closest('[data-id]')?.dataset.id;
     const item = items.find(i => i.id === id);
 
+    if (btn.dataset.action === 'del-conv') {         // 🆕 15b
+      const { name, unit, base } = btn.dataset;
+      if (!confirm(`刪除「${name}」1 ${unit} ≈ ? ${base} 這個換算？`)) return;
+      try {
+        await deleteConversion({ name, unit, base_unit: base });
+        await reload();
+      } catch (err) {
+        msgEl.textContent = err.message;
+      }
+      return;
+    }
+
     if (btn.dataset.action === 'add') openEditor({});
     if (btn.dataset.action === 'edit') openEditor(item);
     if (btn.dataset.action === 'used-up') {
@@ -66,6 +98,30 @@ export async function render(container) {
         msgEl.textContent = err.message;
         btn.disabled = false;
       }
+    }
+  });
+
+  // 🆕 15b：新增／修改換算（同一個食材、同兩個單位，再存一次就是修改）
+  const convForm = page.querySelector('#conv-form');
+  const convMsg = page.querySelector('#conv-msg');
+  convForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(convForm);
+    const row = {
+      name: f.get('convName').trim(),
+      unit: f.get('convUnit').trim(),
+      base_unit: f.get('convBase').trim(),
+      factor: Number(f.get('convFactor')),
+    };
+    if (row.unit === row.base_unit) { convMsg.textContent = '兩個單位要不一樣'; return; }
+    if (!(row.factor > 0)) { convMsg.textContent = '數字要大於 0'; return; }
+    try {
+      await saveConversion(row);
+      convForm.reset();
+      convMsg.textContent = '';
+      await reload();
+    } catch (err) {
+      convMsg.textContent = err.message;
     }
   });
 
@@ -131,7 +187,7 @@ export async function render(container) {
 }
 
 // 依冷凍／冷藏／常溫分組；每組裡舊的在前面（API 已經照入庫日排好）
-function stockHtml(items) {
+function stockHtml(items, rules = []) {
   if (items.length === 0) {
     return '<section class="card"><p class="muted">庫存是空的。按「＋ 新增庫存」加入家裡現有的食材。</p></section>';
   }
@@ -149,6 +205,7 @@ function stockHtml(items) {
             <li data-id="${i.id}">
               <span class="stock-name">${escapeHtml(i.name)}</span>
               <span class="muted">${i.quantity == null ? '' : fmtQty(i.quantity)} ${escapeHtml(i.unit ?? '')}</span>
+              ${approxText(i, rules)}
               <span class="muted stock-age">${days <= 0 ? '今天' : `${days} 天`}</span>
               ${i.thawed_on ? `<span class="badge">${monthDay(i.thawed_on)} 解凍</span>` : ''}
               <span class="stock-actions">
@@ -165,4 +222,25 @@ function stockHtml(items) {
 function monthDay(iso) {
   const d = parseISODate(iso);
   return `${d.getMonth() + 1}/${d.getDate()}`;
+}
+
+// 🆕 15b：「4 包」→「（約 10 片）」；只顯示有直接設定的換算
+function approxText(i, rules) {
+  if (i.quantity == null) return '';
+  const name = canonicalName(i.name);
+  const parts = rules
+    .filter(r => canonicalName(r.name) === name && r.unit === (i.unit ?? ''))
+    .map(r => `${fmtQty(Math.round(i.quantity * r.factor * 10) / 10)} ${escapeHtml(r.base_unit)}`);
+  return parts.length ? `<span class="muted">（約 ${parts.join('、')}）</span>` : '';
+}
+
+// 🆕 15b：換算清單
+function convHtml(rules) {
+  if (rules.length === 0) return '<p class="muted">還沒有設定換算。</p>';
+  return `<ul class="conv-list">${rules.map(r => `
+    <li>
+      <span>${escapeHtml(r.name)}：1 ${escapeHtml(r.unit)} ≈ ${fmtQty(r.factor)} ${escapeHtml(r.base_unit)}</span>
+      <button type="button" class="btn small" data-action="del-conv"
+        data-name="${escapeHtml(r.name)}" data-unit="${escapeHtml(r.unit)}" data-base="${escapeHtml(r.base_unit)}">刪除</button>
+    </li>`).join('')}</ul>`;
 }

@@ -12,7 +12,10 @@ import { toISODate, parseISODate, addDays, startOfWeek, formatDay } from '../dat
 import { bentoTasks } from '../bento-prep.js';   // 🆕 13d
 import { thawList } from '../thaw.js';                     // 🆕 14c
 import { listRecipes } from '../api/recipes.js';           // 🆕 14c
-import { listInventory, moveInventory, moveInventoryFifo } from '../api/inventory.js';   // 🔄 14d-2
+import { listInventory, moveInventory, moveInventoryFifo,
+         listConversions, saveConversion } from '../api/inventory.js';   // 🔄 15b
+import { sumIn } from '../units.js';                                     // 🆕 15b
+import { roundUp } from '../shopping.js';                                // 🆕 15b
 
 const MEAL_LABEL = Object.fromEntries(MEAL_TYPES.map(m => [m.value, m.label]));   // 'bento' → '便當'
 const MEAL_ORDER = Object.fromEntries(MEAL_TYPES.map((m, i) => [m.value, i]));
@@ -120,6 +123,22 @@ export function render(container) {
   const thawEl = container.querySelector('#thaw');
   if (isOwner) showThaw(thawEl, today, todayISO);
   thawEl?.addEventListener('click', async (e) => {
+    // 🆕 15b：單位對不上時，就地設定換算
+    const conv = e.target.closest('button[data-conv]');
+    if (conv) {
+      const { conv: name, unit, base } = conv.dataset;
+      const input = prompt(`「${name}」1 ${unit} 大約是幾${base}？`);
+      if (input === null) return;
+      const factor = Number(input);
+      if (!(factor > 0)) { alert('請輸入大於 0 的數字'); return; }
+      try {
+        await saveConversion({ name, unit, base_unit: base, factor });
+        await showThaw(thawEl, today, todayISO);
+      } catch (err) {
+        alert(err.message);
+      }
+      return;
+    }
     const btn = e.target.closest('button[data-name]');
     if (!btn) return;
     const { name, ids, total, unit, need, whole } = btn.dataset;
@@ -255,16 +274,17 @@ async function showTodo(el, today, todayISO) {
 async function showThaw(el, today, todayISO) {
   try {
     // 便當最多提前 7 天做，再往前一天解凍，所以讀到 8 天後
-    const [slots, people, recipes, stock] = await Promise.all([
+    const [slots, people, recipes, stock, rules] = await Promise.all([
       listSlots(toISODate(addDays(today, 1)), toISODate(addDays(today, 8))),
       listPeople(),
       listRecipes(),
       listInventory(),
+      listConversions().catch(() => []),      // 🆕 15b：換算讀不到就當沒設定
     ]);
     const list = thawList(slots, people, new Map(recipes.map(r => [r.id, r])), stock, todayISO);
     el.innerHTML = list.length === 0 ? '' : `
       <h3>🧊 今天要移到冷藏解凍</h3>
-      <ul class="todo-list">${list.map(thawItemHtml).join('')}</ul>`;
+      <ul class="todo-list">${list.map(t => thawItemHtml(t, rules)).join('')}</ul>`;
   } catch (err) {
     console.error(err);   // 輔助資訊：失敗就不顯示
   }
@@ -275,19 +295,25 @@ const qtyText = (list) => list
   .map(x => x.quantity == null ? '（沒記數量）' : `${fmtQty(x.quantity)} ${x.unit ?? ''}`)
   .join('、');
 
-// 🔄 14d-2：解凍提醒的一項；按鈕帶「同名同單位、有數量」的所有冷凍筆數
-function thawItemHtml(t) {
+// 🔄 15b：需要量、已移量都換算成冷凍那包的單位；換不過去時提供「設定換算」
+function thawItemHtml(t, rules) {
   const withQty = t.frozen.filter(r => r.quantity != null);
-  // 用哪個單位：優先選跟「需要量」一樣的單位，預設值才算得出來
   const units = [...new Set(withQty.map(r => r.unit ?? ''))];
-  const unit = units.find(u => t.need.some(n => n.unit === u)) ?? units[0];
-  const rows = withQty.filter(r => (r.unit ?? '') === unit);   // 已照入庫日排好：舊的在前
+  const needIn = (u) => sumIn(t.need, u, t.name, rules);        // 換不過去是 undefined
 
-  // 預設值＝需要量 − 今天已經移過的（同單位）
-  const need = t.need.find(n => n.unit === unit)?.quantity ?? 0;
-  const moved = t.moved.filter(r => (r.unit ?? '') === unit).reduce((n, r) => n + (r.quantity ?? 0), 0);
-  const needLeft = Math.max(0, need - moved);
+  // 用哪個單位：優先選「需要量換得過去」的，預設值才算得出來
+  const unit = units.find(u => needIn(u) !== undefined) ?? units[0];
+  const rows = withQty.filter(r => (r.unit ?? '') === unit);    // 已照入庫日排好：舊的在前
+
+  // 預設值＝需要量 − 今天已經移過的（都換成同一個單位），整數單位無條件進位
+  const need = unit === undefined ? undefined : needIn(unit);
+  const moved = sumIn(t.moved.filter(r => r.quantity != null), unit, t.name, rules) ?? 0;
+  const needLeft = need === undefined ? 0 : roundUp(Math.max(0, need - moved), unit);
   const total = rows.reduce((n, r) => n + r.quantity, 0);
+
+  // 冷凍是「包」、食譜是「片」，又還沒設定換算 → 提供設定按鈕
+  const needUnit = t.need[0]?.unit;
+  const askConv = rows.length > 0 && need === undefined && needUnit !== undefined && needUnit !== unit;
 
   const uses = t.uses.map(u => `
     ${formatDay(parseISODate(u.slot.slot_date))} ${MEAL_LABEL[u.slot.meal_type]}：${escapeHtml(u.recipeName)}
@@ -307,13 +333,15 @@ function thawItemHtml(t) {
     <li>
       <div class="thaw-head">
         <strong>${escapeHtml(t.name)}</strong>
-        ${t.need.length ? `<span>需要約 ${qtyText(t.need)}</span>` : ''}
+        ${t.need.length ? `<span>需要約 ${qtyText(t.need)}${need !== undefined && unit !== needUnit ? `（約 ${fmtQty(roundUp(need, unit))} ${escapeHtml(unit)}）` : ''}</span>` : ''}
       </div>
       <div class="muted">${uses}</div>
       ${t.moved.length ? `<div class="ok">✓ 今天已移到冷藏 ${qtyText(t.moved)}</div>` : ''}
       ${t.frozen.length ? `
         <div class="thaw-actions">
           <span class="muted">冷凍還有 ${qtyText(t.frozen)}</span>
+          ${askConv ? `<button type="button" class="btn small" data-conv="${escapeHtml(t.name)}"
+              data-unit="${escapeHtml(unit)}" data-base="${escapeHtml(needUnit)}">設定換算</button>` : ''}
           ${button}
         </div>` : ''}
     </li>`;

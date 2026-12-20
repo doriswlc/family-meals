@@ -6,7 +6,8 @@ import { listItems, replacePlanItems, addItem, setStatus, deleteItem, subscribeI
 import { canonicalName } from '../ingredient-names.js';   // 🆕 14e
 import { buildShoppingList } from '../shopping.js';
 import { INGREDIENT_CATEGORIES, STORAGE_TYPES } from '../constants.js';
-import { stockItems, listStoragePrefs, listInventory } from '../api/inventory.js';   // 🔄 14e
+import { stockItems, listStoragePrefs, listInventory, listConversions } from '../api/inventory.js';   // 🔄 15b
+import { sumIn } from '../units.js';                                                                // 🆕 15b
 import { toISODate, parseISODate, addDays, startOfWeek, formatDay } from '../dates.js';
 import { setTitle, escapeHtml, fmtQty, shopTabs } from '../ui.js';
 import { state } from '../auth.js';                   // 🆕
@@ -70,10 +71,14 @@ export async function render(container, params) {
   const reload = async () => {
     try {
       // 🔄 14e：庫存一起讀；庫存讀不到不影響清單，當作空的
-      const [list, stock] = await Promise.all([listItems(fromISO), listInventory().catch(() => [])]);
+      const [list, stock, rules] = await Promise.all([
+        listItems(fromISO),
+        listInventory().catch(() => []),
+        listConversions().catch(() => []),       // 🆕 15b
+      ]);
       items = list;
       writeJSON(cacheKey, items);                // 讀到了就存一份
-      listEl.innerHTML = renderList(items, false, groupStock(stock));
+      listEl.innerHTML = renderList(items, false, groupStock(stock), rules);
       updateStockBtn(false);   // 🆕
     } catch (err) {
       const cached = readJSON(cacheKey);         // 🆕 讀不到：改用上次存的
@@ -263,7 +268,7 @@ export async function render(container, params) {
 }
 
 // 🔄 14e：狀態改用 status；stockByName（名稱 → 庫存文字）
-function renderList(items, readonly, stockByName = new Map()) {
+function renderList(items, readonly, stockByName = new Map(), rules = []) {
   if (items.length === 0) {
     return `<section class="card"><p class="muted">這週還沒有採買項目。按「從菜單產生／更新」，或在下面手動加入。</p></section>`;
   }
@@ -286,10 +291,14 @@ function renderList(items, readonly, stockByName = new Map()) {
           const have = i.status === 'have';
           // 🆕 14e-2：庫存夠不夠？同單位、而且每一筆都有記數量，才比得出來
           const unit = i.unit ?? '';
-          const inStock = stock && !stock.unknown && i.quantity != null ? stock.byUnit.get(unit) : undefined;
-          const short = inStock !== undefined && inStock < i.quantity ? i.quantity - inStock : 0;
+          // 🔄 15b：庫存的各種單位都換成清單的單位再加總（4 包 ≈ 10 片）；有一項換不過去就不比
+          const inStock = stock && !stock.unknown && i.quantity != null
+            ? sumIn([...stock.byUnit].map(([u, q]) => ({ unit: u, quantity: q })), unit, i.name, rules)
+            : undefined;
+          const r1 = (x) => Math.round(x * 10) / 10;
+          const short = inStock !== undefined && inStock < i.quantity ? r1(i.quantity - inStock) : 0;
           const warn = short
-            ? `庫存只有 ${fmtQty(inStock)} ${unit}，這週需要 ${fmtQty(i.quantity)} ${unit}。\n確定家裡的夠用嗎？`
+            ? `庫存只有約 ${fmtQty(r1(inStock))} ${unit}，這週需要 ${fmtQty(i.quantity)} ${unit}。\n確定家裡的夠用嗎？`
             : '';
           return `
           <li class="${i.status === 'bought' ? 'done' : ''} ${have ? 'have' : ''}">
