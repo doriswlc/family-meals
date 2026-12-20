@@ -76,6 +76,12 @@ function parseBlock(block) {
   if (!recipe.name) recipe.problems.push('缺少菜名');
   if (recipe.ingredients.length === 0) recipe.problems.push('沒有食材');
   if (NOTE_NAMES.test(recipe.name)) recipe.warnings.push('菜名看起來是筆記或比例，不是一道菜');
+
+  // 🆕 15a：拍照辨識版的提示詞要求 AI 用「□」標出看不清楚的字、在做法最後寫「待確認：」
+  if (block.includes('□')) recipe.warnings.push('有看不清楚的字（□），請對照照片修正');
+  const todo = recipe.steps.find(s => /^待確認[：:]/.test(s));
+  if (todo) recipe.warnings.push(todo);
+
   return recipe;
 }
 

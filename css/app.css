@@ -431,3 +431,6 @@ details summary { cursor: pointer; margin: 8px 0; }
 .shop-list li.have .shop-name { color: #999; }
 .shop-stock { flex-basis: 100%; font-size: .85rem; padding-left: 28px; }
 .shop-stock.warn { color: #b45309; }
+/* ── Step 15a：AI 提示詞 ── */
+#prompt-fallback[hidden] { display: none; }
+#prompt-fallback { width: 100%; font-size: .85rem; }
