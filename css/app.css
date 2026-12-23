@@ -441,3 +441,6 @@ details summary { cursor: pointer; margin: 8px 0; }
 .conv-form [name="convFactor"] { width: 5em; }
 .conv-list { list-style: none; padding: 0; margin: 0 0 8px; display: grid; gap: 6px; }
 .conv-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+/* ── Step 16：帶入前一晚晚餐 ── */
+.slot-form:not([data-meal="bento"]) .bento-only { display: none; }
+#from-dinner-msg { white-space: pre-line; }

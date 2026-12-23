@@ -5,6 +5,7 @@ import { listRecipes } from '../api/recipes.js';
 import { listCourses } from '../api/courses.js';
 import { listPeople, listOverrides } from '../api/people.js';
 import { isPresent } from '../presence.js';   // 🆕
+import { prepDateISO } from '../bento-prep.js';   // 🆕 16
 import { MEAL_TYPES } from '../constants.js';
 import { toISODate, parseISODate, addDays, startOfWeek, formatDay } from '../dates.js';
 import { setTitle, escapeHtml } from '../ui.js';
@@ -100,6 +101,10 @@ export async function render(container, params) {
         <label class="boxes-field">便當盒數（0 = 跟人數一樣）
           <input name="boxes" type="number" min="0" step="1" value="${slot.boxes ?? 0}">
         </label>
+        <div class="bento-only">
+          <button type="button" class="btn small" data-action="from-dinner">🍱 帶入前一晚晚餐的菜</button>
+          <p id="from-dinner-msg" class="muted"></p>
+        </div>
 
         <div>
           <div class="picker-head">選菜（已選 <span id="picked-count">${chosen.size}</span> 道）</div>
@@ -198,6 +203,7 @@ export async function render(container, params) {
       const btn = e.target.closest('button[data-action]');
       if (!btn) return;
       if (btn.dataset.action === 'close') dialog.close();
+      if (btn.dataset.action === 'from-dinner') await fromDinner(btn);   // 🆕 16
       if (btn.dataset.action === 'delete') {
         if (!confirm('確定要刪除這一餐嗎？')) return;
         try {
@@ -209,6 +215,45 @@ export async function render(container, params) {
         }
       }
     });
+
+    // 🆕 16：帶入前一晚晚餐的菜；只適用「準備日是前一天」的人
+    async function fromDinner(btn) {
+      const msgEl = form.querySelector('#from-dinner-msg');
+      const prevISO = toISODate(addDays(parseISODate(slot.slot_date), -1));
+      btn.disabled = true;
+      try {
+        // 前一天可能在上一週（週日的便當 → 週六的晚餐），畫面上只有這週的資料，所以另外查
+        const prevSlots = await listSlots(prevISO, prevISO);
+        const dinnerIds = new Set(prevSlots
+          .filter(s => s.meal_type === 'dinner')
+          .flatMap(s => s.recipes.map(r => r.id)));
+        if (dinnerIds.size === 0) {
+          msgEl.textContent = `${formatDay(parseISODate(prevISO))}還沒排晚餐。`;
+          return;
+        }
+        dinnerIds.forEach(id => chosen.add(id));          // 加進去，原本選的不動
+
+        // 準備日不是前一天的人（例如週日一次做好週二的便當）：取消勾選，請他另外排
+        const others = [];
+        form.querySelectorAll('[name=personIds]:checked').forEach(cb => {
+          const p = people.find(x => x.id === cb.value);
+          if (p && prepDateISO(slot.slot_date, p.bento_prep_weekdays) !== prevISO) {
+            cb.checked = false;
+            others.push(p.display_name);
+          }
+        });
+
+        form.querySelector('#picked-count').textContent = chosen.size;
+        drawOptions();
+        drawSummary();
+        msgEl.textContent = `已帶入 ${dinnerIds.size} 道菜，不適合放便當的可以取消勾選。`
+          + (others.length ? `\n${others.join('、')}的便當不是前一晚做的，已取消勾選，請另外加一個便當。` : '');
+      } catch (err) {
+        msgEl.textContent = err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
