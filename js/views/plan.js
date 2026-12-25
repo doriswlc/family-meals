@@ -104,6 +104,20 @@ export async function render(container, params) {
         <div class="bento-only">
           <button type="button" class="btn small" data-action="from-dinner">🍱 帶入前一晚晚餐的菜</button>
           <p id="from-dinner-msg" class="muted"></p>
+          <fieldset class="course-picker copy-days">
+            <legend>同時複製到</legend>
+            <div class="options">
+              ${days.filter(d => toISODate(d) !== slot.slot_date).map(d => {
+                const iso = toISODate(d);
+                const hasBento = slots.some(s => s.slot_date === iso && s.meal_type === 'bento');
+                return `
+                  <label class="pick">
+                    <input type="checkbox" name="copyTo" value="${iso}" ${iso < toISODate(new Date()) ? 'disabled' : ''}>
+                    ${formatDay(d)}${hasBento ? '<span class="muted">（已有便當）</span>' : ''}
+                  </label>`;
+              }).join('')}
+            </div>
+          </fieldset>
         </div>
 
         <div>
@@ -260,23 +274,33 @@ export async function render(container, params) {
       const f = new FormData(form);
       const type = f.get('mealType');
       const personIds = f.getAll('personIds');
+      const content = {                      // 🔄 17：這一格和複製的格子共用同一份內容
+        mealType: type,
+        boxes: type === 'bento' ? (Number(f.get('boxes')) || personIds.length) : 0,
+        note: f.get('note'),
+        recipeIds: [...chosen],              // ② 從 Set 拿，不是從畫面上的勾選框
+        personIds,
+      };
+      // 🆕 17：只有便當才複製（勾完又改成晚餐的話，勾選框被藏起來但還是勾著，所以要再判斷一次）
+      const copyTo = type === 'bento' ? f.getAll('copyTo') : [];
+
       const btn = e.submitter;
       btn.disabled = true;
+      const msgEl = form.querySelector('#slot-msg');
       try {
-        await saveSlot({
-          id: slot.id ?? null,
-          date: slot.slot_date,
-          mealType: type,
-          boxes: type === 'bento' ? (Number(f.get('boxes')) || personIds.length) : 0,
-          note: f.get('note'),
-          recipeIds: [...chosen],          // ② 從 Set 拿，不是從畫面上的勾選框
-          personIds,
-        });
+        await saveSlot({ id: slot.id ?? null, date: slot.slot_date, ...content });
+
+        let copied = 0;
+        for (const date of copyTo) {         // 一天一天新增
+          await saveSlot({ id: null, date, ...content });
+          copied++;
+        }
         dialog.close();
         await reload();
       } catch (err) {
-        form.querySelector('#slot-msg').textContent = err.message;
+        msgEl.textContent = err.message;
         btn.disabled = false;
+        await reload();                      // 有些可能已經存好了，畫面要跟上
       }
     });
 
