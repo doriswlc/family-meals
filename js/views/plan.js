@@ -1,6 +1,6 @@
 // js/views/plan.js
 import { findConflicts, conflictText } from '../food-match.js';   // 🆕
-import { listSlots, saveSlot, deleteSlot } from '../api/plan.js';
+import { listSlots, saveSlot, deleteSlot, copySlot } from '../api/plan.js';
 import { listRecipes } from '../api/recipes.js';
 import { listCourses } from '../api/courses.js';
 import { listPeople, listOverrides } from '../api/people.js';
@@ -288,13 +288,9 @@ export async function render(container, params) {
       btn.disabled = true;
       const msgEl = form.querySelector('#slot-msg');
       try {
-        await saveSlot({ id: slot.id ?? null, date: slot.slot_date, ...content });
-
-        let copied = 0;
-        for (const date of copyTo) {         // 一天一天新增
-          await saveSlot({ id: null, date, ...content });
-          copied++;
-        }
+        const id = await saveSlot({ id: slot.id ?? null, date: slot.slot_date, ...content });
+        slot.id = id;                        // 🆕 存好就記住：失敗後重按，這一格是「更新」不是再新增
+        if (copyTo.length) await copySlot(id, copyTo);   // 🔄 17-2：一次呼叫，全部成功或全部沒發生
         dialog.close();
         await reload();
       } catch (err) {

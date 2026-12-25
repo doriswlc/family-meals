@@ -43,6 +43,13 @@ export async function saveSlot({ id = null, date, mealType, boxes, note, recipeI
   return data;
 }
 
+// 🆕 17-2：把已經存好的一格，一次複製到好幾天（同一個交易，全部成功或全部沒發生）
+export async function copySlot(slotId, dates) {
+  const { data, error } = await supabase.rpc('copy_meal_slot', { p_slot_id: slotId, p_dates: dates });
+  if (error) throw error;
+  return data;   // 複製了幾格
+}
+
 export async function deleteSlot(id) {
   const { error } = await supabase.from('meal_slots').delete().eq('id', id);
   if (error) throw error;
